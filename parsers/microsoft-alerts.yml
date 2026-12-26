@@ -1,0 +1,21 @@
+id: microsoft-alerts
+description: Alerts of Microsoft Defender, Entra, Purview and Sentinel, from Microsoft Graph
+match:
+  format: json
+  exists: [providerAlertId, serviceSource, title, severity]
+order: 60
+class_uid: 2004
+sensor: true
+logsource: { product: azure, service: alert }
+time: [createdDateTime]
+map:
+  activity: [category]
+  host: [evidence.0.deviceDnsName, evidence.1.deviceDnsName, evidence.2.deviceDnsName]
+  user: [evidence.0.userAccount.userPrincipalName, evidence.1.userAccount.userPrincipalName, evidence.2.userAccount.userPrincipalName, evidence.0.userAccount.accountName, evidence.1.userAccount.accountName]
+  src_ip: [evidence.0.ipAddress, evidence.1.ipAddress, evidence.2.ipAddress]
+  message: [title]
+finding:
+  id: title
+  title: title
+  severity: severity
+  levels: { high: high, medium: medium, low: low, "*": informational }

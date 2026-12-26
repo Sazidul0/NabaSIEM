@@ -1,0 +1,21 @@
+id: samba
+description: Sign-ins on Samba, also as a domain controller, with 'log level = auth_json_audit:3'
+match:
+  format: json
+  exists: [type, Authentication.status]
+order: 70
+class_uid: 3002
+logsource: { product: samba, service: authentication }
+time: [timestamp]
+extract:
+  - field: Authentication.remoteAddress
+    pattern: '^ipv[46]:(?P<smb_ip>.+):\d+$'
+by:
+  - field: Authentication.status
+    cases:
+      NT_STATUS_OK: { set: { activity: logon, outcome: success } }
+      "*": { set: { activity: logon, outcome: failure } }
+map:
+  user: [Authentication.mappedAccount, Authentication.clientAccount]
+  src_ip: [smb_ip]
+  message: [Authentication.serviceDescription, Authentication.status]

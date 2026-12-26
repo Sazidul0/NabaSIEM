@@ -1,0 +1,16 @@
+id: gitlab
+description: The audit log of GitLab (audit_json.log). Failed sign-ins in application_json.log are read as any other
+match:
+  format: json
+  exists: [author_id, author_name, entity_type, target_type]
+order: 85
+class_uid: 6003
+logsource: { product: gitlab, service: audit }
+time: [time, created_at]
+alias:
+  change: [add, remove, custom_message]
+map:
+  user: [author_name]
+  src_ip: [ip_address]
+  activity: [event_name, change]
+  message: [custom_message, target_details]

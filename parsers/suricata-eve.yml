@@ -1,0 +1,29 @@
+id: suricata
+description: Suricata EVE JSON
+match:
+  format: json
+  exists: [event_type, flow_id]
+class_uid: 4001
+sensor: true
+logsource: { product: suricata }
+time: [timestamp]
+by:
+  - field: event_type
+    cases:
+      alert: { class_uid: 2004, service: alert, set: { activity: alert } }
+      dns: { class_uid: 4003, category: dns, set: { activity: dns } }
+      flow: { service: flow, set: { activity: flow } }
+      tls: { service: tls, set: { activity: tls } }
+      http: { service: http, category: proxy, set: { activity: http } }
+finding:
+  id: alert.signature_id
+  title: alert.signature
+  severity: alert.severity
+  levels: { "1": high, "2": medium, "3": low, "4": informational }
+alias:
+  dst_port: [dest_port]
+map:
+  src_ip: [src_ip]
+  dst_ip: [dest_ip]
+  domain: [dns.rrname, tls.sni, http.hostname]
+  message: [alert.signature]

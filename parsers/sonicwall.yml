@@ -1,0 +1,55 @@
+id: sonicwall
+description: SonicWall firewalls and their VPN
+match:
+  format: kv
+  exists: [sn, m]
+  equals: { id: [firewall, sslvpn] }
+order: 85
+class_uid: 4001
+sensor: true
+logsource: { product: sonicwall, category: firewall }
+# 198.51.100.7:5000:X1
+extract:
+  - field: src
+    pattern: '^(?P<from_ip>\d+\.\d+\.\d+\.\d+|[0-9A-Fa-f:]*::?[0-9A-Fa-f:]+?)(?::(?P<src_port>\d+)(?::.*)?)?$'
+  - field: dst
+    pattern: '^(?P<to_ip>\d+\.\d+\.\d+\.\d+|[0-9A-Fa-f:]*::?[0-9A-Fa-f:]+?)(?::(?P<dst_port>\d+)(?::.*)?)?$'
+map:
+  host: [fw, sn]
+  user: [usr, user]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  domain: [dstname]
+  message: [msg]
+# The number of the message says what happened.
+finding:
+  id: m
+  title: msg
+  severity: m
+  levels: { "82": low, "83": medium, "608": medium, "609": medium, "789": medium, "790": medium, "794": medium, "795": medium, "809": high, "*": none }
+by:
+  - field: m
+    cases:
+      "29": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "30": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "31": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "32": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "33": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "199": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "200": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "237": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "243": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "329": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "745": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "749": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "986": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "987": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "1080": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "1655": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "36": { service: traffic, set: { activity: deny } }
+      "37": { service: traffic, set: { activity: deny } }
+      "38": { service: traffic, set: { activity: deny } }
+  - field: msg
+    cases:
+      User login successful: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      User login failed: { class_uid: 3002, set: { activity: logon, outcome: failure } }

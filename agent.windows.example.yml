@@ -1,0 +1,67 @@
+# Copy to C:\ProgramData\NabaSIEM-Agent\agent.yml. Only 'server' and something to
+# collect are required. Write paths without quotes or in 'single' quotes.
+server: https://siem.example.com:7443
+token_file: C:\ProgramData\NabaSIEM-Agent\token     # Holds only the token of this machine (role 'agent')
+# ca_file: C:\ProgramData\NabaSIEM-Agent\ca.pem     # If your certificate comes from your own authority
+
+# What to watch on the machine itself. All of it is off unless you switch it on.
+monitor:
+  programs: true        # Programs that start. Windows records them all after 'audit on'
+  connections: true     # Which program talks to which address or opens a port
+  integrity: true       # Changes to important files
+  inventory: true       # Accounts, administrators, ports, software, settings, what starts by itself
+  # check_files: ['C:\ProgramData\NabaSIEM-Agent\checks.yml']   # Your own checks of settings, written like checks/windows.yml
+
+# Whether this machine also takes what its group shares on the server (agent_settings
+# there). That can switch on more of the above and add files, but never switch something
+# off, and never say what may be done to this machine.
+central:
+  allow: false
+  within: ['C:\inetpub\logs', 'C:\Windows\System32\LogFiles']      # The server may only name files below these folders
+
+# What people may have done to this machine from the console. Nothing by default.
+# The first two only read, so an analyst may start them. The rest needs an approver.
+# What changes the machine can be undone, except stopping a program.
+respond:
+  allow: []
+#   - collect_evidence   # Record the state of the machine. Takes seconds, changes nothing
+#   - examine_host       # Examine it in depth. Takes minutes at low priority, changes nothing
+#   - stop_process
+#   - block_ip
+#   - isolate_host       # The machine then reaches only the NabaSIEM server
+#   - disable_user
+#   - quarantine_file    # Move a file away, so that it cannot run. It is kept
+#   - disable_autorun    # Stop something from starting by itself
+#   - collect_file       # Send a copy of a file. It may be private, so 'all' leaves this out
+#   - collect_memory     # Send the memory of a program. Can hold passwords and keys, so 'all' leaves this out, too
+#   - all
+# max_file_mb: 64        # Larger files are neither copied nor moved away
+
+# Windows event logs, by their full names. A name with ? at the end may be missing.
+event_logs:
+  - Security
+  - System
+  - Application
+  - Microsoft-Windows-PowerShell/Operational
+  - Microsoft-Windows-Windows Defender/Operational
+  - Microsoft-Windows-TaskScheduler/Operational
+  - Microsoft-Windows-TerminalServices-LocalSessionManager/Operational
+  - Microsoft-Windows-Sysmon/Operational?
+  # Small logs in which intruders leave traces. Many rules look at them.
+  - Windows PowerShell?
+  - Microsoft-Windows-WMI-Activity/Operational?
+  - Microsoft-Windows-WinRM/Operational?
+  - Microsoft-Windows-Bits-Client/Operational?
+  - Microsoft-Windows-NTLM/Operational?
+  - Microsoft-Windows-CodeIntegrity/Operational?
+  - Microsoft-Windows-PrintService/Admin?
+  - Microsoft-Windows-Windows Firewall With Advanced Security/Firewall?
+  - Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational?
+  - Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational?
+  - ForwardedEvents?    # On a machine that collects the logs of others
+
+files: []
+#  - C:\inetpub\logs\LogFiles\**\*.log
+
+# buffer_mb: 256        # Kept on disk, compressed, while the server is away
+# min_free_mb: 500      # Stop buffering when the disk has less space than this

@@ -1,0 +1,4 @@
+# The nodes of a cluster hand the database on page by page. SQLite can only write single
+# pages when it was built with this (server/src/cluster/pages.rs).
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_DBPAGE_VTAB"

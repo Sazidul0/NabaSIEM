@@ -1,0 +1,26 @@
+id: squid
+description: The access log of the Squid proxy in its usual form
+match:
+  format: text
+  pattern: { message: '^\d{9,}\.\d{3} +\d+ \S+ [A-Z_]+/\d{3} \d+ [A-Z-]+ ' }
+class_uid: 4002
+logsource: { category: proxy }
+sensor: true
+time: [px_time]
+extract:
+  - field: message
+    pattern: '^(?P<px_time>\d+\.\d+) +\d+ (?P<px_ip>\S+) (?P<px_result>[A-Z_]+)/(?P<px_status>\d{3}) (?P<px_bytes>\d+) (?P<px_method>\S+) (?P<px_url>(?:\w+://)?(?P<px_host>\[[^\]]+\]|[^/:\s]+)\S*) (?P<px_user>\S+) \S+ (?P<px_type>\S+)'
+# The names public Sigma rules use for proxies.
+alias:
+  c-ip: [px_ip]
+  c-uri: [px_url]
+  cs-host: [px_host]
+  cs-method: [px_method]
+  sc-status: [px_status]
+  sc-bytes: [px_bytes]
+map:
+  activity: [px_result]
+  src_ip: [px_ip]
+  user: [px_user]
+  domain: [px_host]
+  message: [px_url]

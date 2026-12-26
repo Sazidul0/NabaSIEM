@@ -1,0 +1,28 @@
+id: sentinelone
+description: Threats from SentinelOne as JSON
+match:
+  format: json
+  exists: [threatInfo.threatName, agentRealtimeInfo]
+order: 85
+class_uid: 2004
+sensor: true
+logsource: { product: sentinelone, category: antivirus }
+time: [threatInfo.identifiedAt, threatInfo.createdAt]
+alias:
+  TargetFilename: [threatInfo.filePath]
+  Signature: [threatInfo.threatName]
+  classification: [threatInfo.classification]
+map:
+  activity: [threatInfo.mitigationStatus]
+  host: [agentRealtimeInfo.agentComputerName]
+  user: [threatInfo.processUser, agentDetectionInfo.agentLastLoggedInUserName]
+  src_ip: [agentDetectionInfo.agentIpV4]
+  process: [threatInfo.originatorProcess]
+  cmdline: [threatInfo.maliciousProcessArguments]
+  hash: [threatInfo.sha256, threatInfo.sha1]
+  message: [threatInfo.threatName]
+finding:
+  id: threatInfo.classification
+  title: threatInfo.threatName
+  severity: threatInfo.mitigationStatus
+  levels: { mitigated: medium, marked_as_benign: low, not_mitigated: high, "*": high }

@@ -1,0 +1,744 @@
+title: System Program Of Windows Misused To Run Code
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa001
+status: experimental
+author: NabaSIEM
+description: Signed by Microsoft and allowed nearly everywhere, but asked here to start something that it was not made for.
+tags: [attack.defense-evasion, attack.t1218, attack.t1127, attack.t1216, attack.t1220]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\bmshta(?:\.exe)?[\x22\x27]?\s.*(?:https?:|javascript:|vbscript:|\.(?:txt|jpe?g|png|gif|log|dat|tmp)\b)'
+      - '(?i)\bregsvr32(?:\.exe)?[\x22\x27]?\s.*(?:scrobj|/i:\S*(?:https?:|\\\\)|\.(?:jpe?g|png|gif|txt|log|dat|tmp|bin|pdf)\b)'
+      - '(?i)\brundll32(?:\.exe)?[\x22\x27]?\s.*(?:javascript:|vbscript:|url(?:\.dll)?[\x22\x27]?,\s*(?:OpenURL|FileProtocolHandler)|(?:ieframe|shdocvw)(?:\.dll)?[\x22\x27]?,\s*OpenURL|RunHTMLApplication|PrintHTML|RouteTheCall|LaunchINFSection|RegisterOCX|SetupInfObjectInstallAction|pcwutl.*LaunchApplication|ShellExec_RunDLL|ShOpenVerbApplication|InstallScreenSaver|GenerateTypeLib|ShellExecute|\.(?:jpe?g|png|gif|txt|log|tmp|pdf)[\x22\x27]?,)'
+      - '(?i)\bcmstp(?:\.exe)?[\x22\x27]?\s.*[-/](?:s|ni|au)\b'
+      - '(?i)\binstallutil(?:\.exe)?[\x22\x27]?\s.*(?:/logfile=\s|/u\b|https?:)'
+      - '(?i)\b(?:regasm|regsvcs)(?:\.exe)?[\x22\x27]?\s.*(?:\\users\\|\\temp\\|\\programdata\\|[-/]u\b)'
+      - '(?i)\bodbcconf(?:\.exe)?[\x22\x27]?\s.*(?:regsvr|[-/]f\s+\S+\.rsp)'
+      - '(?i)\bwmic(?:\.exe)?[\x22\x27]?\s.*/format:\s*[\x22\x27]?(?:https?:|\\\\|[a-z]:|\S+\.xsl)'
+      - '(?i)\bforfiles(?:\.exe)?[\x22\x27]?\s.*/c\s.*(?:powershell|mshta|rundll32|regsvr32|calc|\.vbs|\.js|https?:)'
+      - '(?i)\b(?:pcalua(?:\.exe)?[\x22\x27]?\s.*-a\s|mavinject(?:32|64)?(?:\.exe)?[\x22\x27]?\s.*/injectrunning|infdefaultinstall(?:\.exe)?[\x22\x27]?\s.*\.inf|scriptrunner(?:\.exe)?[\x22\x27]?\s.*-appvscript|syncappvpublishingserver\S*\s.*;|pubprn(?:\.vbs)?[\x22\x27]?\s.*script:|ie4uinit(?:\.exe)?[\x22\x27]?\s.*-basesettings|xwizard(?:\.exe)?[\x22\x27]?\s+runwizard|microsoft\.workflow\.compiler|msxsl(?:\.exe)?[\x22\x27]?\s.*\.xsl|verclsid(?:\.exe)?[\x22\x27]?\s.*/s\s+/c|runscripthelper|extexport(?:\.exe)?[\x22\x27]?\s+[a-z]:\\)'
+      - '(?i)\b(?:hh|presentationhost|ieexec)(?:\.exe)?[\x22\x27]?\s.*https?:'
+      - '(?i)\bmsdt(?:\.exe)?[\x22\x27]?\s.*(?:IT_BrowseForFile|IT_RebrowseForFile|\.\./)|\bms-msdt:'
+      - '(?i)\bwuauclt(?:\.exe)?[\x22\x27]?\s.*UpdateDeploymentProvider\s+\S*\\\S*\.dll'
+      - '(?i)\bconhost(?:\.exe)?[\x22\x27]?\s+.*(?:--headless\s.*(?:powershell|cmd|curl|https?:)|\b(?:powershell|mshta|cscript|wscript)\b)'
+      - '(?i)\bftp(?:\.exe)?[\x22\x27]?\s.*-s:'
+      - '(?i)\bcdb(?:\.exe)?[\x22\x27]?\s.*-cf\s'
+      - '(?i)\bexplorer(?:\.exe)?[\x22\x27]?\s+/root,'
+      - '(?i)\bmofcomp(?:\.exe)?[\x22\x27]?\s.*(?:\\users\\|\\temp\\|\\programdata\\|\\\\)'
+      - '(?i)\b(?:control(?:\.exe)?[\x22\x27]?|Control_RunDLL(?:AsUser)?)\s.*(?:\\users\\|\\temp\\|\\programdata\\).*\.\w{1,4}'
+  condition: line
+falsepositives: [Old installers, tools of developers]
+level: high
+---
+title: File Fetched With A Program That Is Not Meant For It
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa002
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.t1105, attack.defense-evasion, attack.t1218.007, attack.t1197]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\bcertutil(?:\.exe)?[\x22\x27]?\s.*(?:urlcache|verifyctl|[-/]ping|[-/]url\b).*(?:https?|ftp):'
+      - '(?i)\bbitsadmin(?:\.exe)?[\x22\x27]?\s.*/(?:transfer|addfile|setnotifycmdline)\s'
+      - '(?i)\bdesktopimgdownldr(?:\.exe)?[\x22\x27]?\s.*/lockscreenurl:'
+      - '(?i)\bmpcmdrun(?:\.exe)?[\x22\x27]?\s.*-downloadfile'
+      - '(?i)\b(?:esentutl|expand|extrac32|makecab|print|printbrm)(?:\.exe)?[\x22\x27]?\s.*\\\\[\w-][\w.-]*\\.*\.(?:exe|dll|ps1|bat|vbs|cab)'
+      - '(?i)\bprintbrm(?:\.exe)?[\x22\x27]?\s.*\\\\'
+      - '(?i)\bcertreq(?:\.exe)?[\x22\x27]?\s.*-post\s.*https?:'
+      - '(?i)\bmsiexec(?:\.exe)?[\x22\x27]?\s.*https?:'
+      - '(?i)\bfinger(?:\.exe)?[\x22\x27]?\s+\S*@\S+'
+      - '(?i)\b(?:cmdl32|imewdbld)(?:\.exe)?[\x22\x27]?\s.*(?:/vpn|https?:)'
+  condition: line
+falsepositives: [Installers that a company fetches with msiexec from its own server]
+level: high
+---
+title: Program Or Script Fetched By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa003
+status: experimental
+author: NabaSIEM
+description: From a bare address, or straight into something that Windows can start.
+tags: [attack.command-and-control, attack.t1105]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|downloadfile|downloadstring|downloaddata)\b.*https?://\d{1,3}(?:\.\d{1,3}){3}'
+      - '(?i)https?://\d{1,3}(?:\.\d{1,3}){3}.*\b(?:iwr|irm|invoke-webrequest|start-bitstransfer|curl|wget)\b'
+      - '(?i)\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|downloadfile)\b.*https?:.*\.(?:exe|dll|ps1|bat|cmd|vbs|vbe|js|jse|hta|scr|msi|cpl|wsf|lnk|sct)\b'
+      - '(?is)(?:msxml2\.(?:server)?xmlhttp|winhttp\.winhttprequest).*https?:'
+      - '(?i)\bcurl(?:\.exe)?[\x22\x27]?\s.*(?:--ntlm|--negotiate|file://\\\\)'
+  # Every machine has these, and they mean this one.
+  itself:
+    CommandLine|contains: ['://127.0.0.1', '://169.254.169.254']
+  condition: line and not itself
+falsepositives: [Developers, and scripts that install software]
+level: medium
+---
+title: File Encoded Or Decoded With Certutil
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa004
+status: experimental
+author: NabaSIEM
+description: A tool for certificates that intruders use to get programs past a filter.
+tags: [attack.defense-evasion, attack.t1027, attack.t1140]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)[-/](?:en|de)code(?:hex)?\s'
+  image:
+    Image|endswith: '\certutil.exe'
+  original:
+    OriginalFileName: CertUtil.exe
+  condition: line and (image or original)
+level: medium
+---
+title: Protection Of Windows Switched Off By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa005
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.001, attack.t1562.002, attack.t1562.004, attack.t1562.009]
+logsource: { product: windows }
+detection:
+  line:
+    CommandLine|re: &off
+      - '(?i)\b(?:net1?|sc)(?:\.exe)?[\x22\x27]?\s+(?:stop|delete|config)\s+[\x22\x27]?(?:windefend|sense|wdnissvc|wscsvc|mpssvc|sysmon\w*|eventlog|nabasiem\w*|wazuh\w*|csfalcon\w*|sentinel\w*|cbdefense|carbonblack|mbamservice|ekrn|avp\b|savservice|sophos|mcshield|ntrtscan|symantec|ccsvchst|cylancesvc)'
+      - '(?i)\bstop-service\s.*(?:windefend|sense|sysmon|mpssvc|eventlog|wscsvc)'
+      - '(?i)\btaskkill(?:\.exe)?[\x22\x27]?\s.*(?:msmpeng|mssense|sysmon|nabasiem|csfalcon|sentinelagent|cbdefense|mbam|ekrn|avp\.exe|savservice|mcshield|ntrtscan|ccsvchst|cylancesvc|avastsvc|bdagent)'
+      - '(?i)\breg(?:\.exe)?[\x22\x27]?\s+(?:add|delete)\s.*(?:DisableAntiSpyware|DisableAntiVirus|DisableRealtimeMonitoring|DisableBehaviorMonitoring|DisableIOAVProtection|DisableOnAccessProtection|DisableScanOnRealtimeEnable|DisableBlockAtFirstSeen|TamperProtection|SpynetReporting|EnableVirtualizationBasedSecurity|HypervisorEnforcedCodeIntegrity|LsaCfgFlags|RunAsPPL|EnableScriptBlockLogging|\\Autologger\\)'
+      - '(?i)\bwmic(?:\.exe)?[\x22\x27]?\s.*(?:antivirus|endpoint|security|defender|eset|kaspersky|symantec|mcafee|sophos|trend\s?micro|malwarebytes|bitdefender|carbon\s?black|cylance|sentinel|avast|avg\b).*\b(?:uninstall|delete)\b'
+      - '(?i)\bsystemsettingsadminflows(?:\.exe)?[\x22\x27]?\s.*defender\s'
+      - '(?i)\b(?:dism|disable-windowsoptionalfeature|uninstall-windowsfeature|remove-windowsfeature)\b.*(?:disable-feature|remove|uninstall|disable).*(?:defender|sysmon)'
+      - '(?i)\blogman(?:\.exe)?[\x22\x27]?\s.*(?:stop|delete|update)\s.*(?:eventlog-|autologger|-ets)'
+      - '(?i)\bwevtutil(?:\.exe)?[\x22\x27]?\s.*(?:sl|set-log)\s.*/e:f'
+      - '(?i)\bbcdedit(?:\.exe)?[\x22\x27]?\s.*(?:safeboot|nointegritychecks\s+(?:on|yes|true)|testsigning\s+(?:on|yes|true)|loadoptions\s+ddisable)'
+      - '(?i)\bmpcmdrun(?:\.exe)?[\x22\x27]?\s.*-removedefinitions'
+      - '(?i)\bset-netfirewallprofile\s.*-enabled\s+(?:\$?false|0)'
+      - '(?i)\b(?:set|new)-itemproperty\s.*(?:DisableAntiSpyware|DisableRealtimeMonitoring|EnableScriptBlockLogging|RunAsPPL)'
+      - '(?i)\bschtasks(?:\.exe)?[\x22\x27]?\s.*/(?:delete|change\s.*/disable).*(?:windows defender|exploitguard|sysmon|systemrestore|bitlocker|windowsupdate|nabasiem)'
+      - '(?i)\bschtasks(?:\.exe)?[\x22\x27]?\s.*(?:windows defender|exploitguard|sysmon|systemrestore|bitlocker|windowsupdate|nabasiem).*/(?:delete|disable)'
+      - '(?i)\breg(?:\.exe)?[\x22\x27]?\s+(?:add|copy)\s.*\\Control\\SafeBoot\\'
+  script:
+    ScriptBlockText|re: *off
+  condition: line or script
+falsepositives: [Another product for protection is being installed]
+level: high
+---
+title: Rule Of The Windows Firewall Deleted Or Opened By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa006
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.004]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)\bnetsh(?:\.exe)?[\x22\x27]?\s.*firewall\s.*(?:delete\s+rule|add\s+(?:rule|allowedprogram|portopening)\s.*(?:allow|\\temp\\|\\users\\|3389|5985|445|4444))|\b(?:remove|disable)-netfirewallrule\b'
+  condition: line
+falsepositives: [Installers]
+level: low
+---
+title: Service Or Program Stopped By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa0a1
+name: win_stops
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)\b(?:net1?|sc)(?:\.exe)?[\x22\x27]?\s+stop\s|\btaskkill(?:\.exe)?[\x22\x27]?\s.*/(?:im|pid)|\bwmic(?:\.exe)?[\x22\x27]?\s.*process\s.*(?:terminate|delete)|\bsc(?:\.exe)?[\x22\x27]?\s+config\s.*disabled'
+  condition: line
+level: informational
+---
+title: Many Services And Programs Stopped At Once
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa007
+status: experimental
+author: NabaSIEM
+description: Whoever wants to encrypt files first ends the databases, mail servers and backups that hold them open.
+tags: [attack.impact, attack.t1489]
+correlation:
+  type: value_count
+  rules: [win_stops]
+  group-by: [naba.host]
+  timespan: 2m
+  condition: { field: naba.cmdline, gte: 10 }
+level: high
+---
+title: Rights Of An Administrator Taken Without Asking
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa008
+status: experimental
+author: NabaSIEM
+description: A way around the question "Do you want to allow this app to make changes".
+tags: [attack.privilege-escalation, attack.defense-evasion, attack.t1548.002]
+logsource: { product: windows, category: process_creation }
+detection:
+  # These get such rights by themselves and start very few programs.
+  parent:
+    ParentImage|endswith: ['\fodhelper.exe', '\computerdefaults.exe', '\sdclt.exe', '\eventvwr.exe', '\compmgmtlauncher.exe', '\wsreset.exe', '\changepk.exe', '\iscsicpl.exe', '\mcx2prov.exe', '\perfmon.exe', '\cliconfg.exe', '\sysprep.exe', '\migwiz.exe', '\msconfig.exe', '\slui.exe', '\winsat.exe', '\odbcad32.exe']
+  usual:
+    Image|endswith: ['\mmc.exe', '\WerFault.exe', '\conhost.exe', '\sdclt.exe', '\control.exe', '\changepk.exe', '\iscsicpl.exe', '\sysprep.exe', '\resmon.exe', '\perfmon.exe', '\slui.exe', '\sihost.exe', '\SystemSettings.exe', '\wsreset.exe', '\migwiz.exe', '\msconfig.exe', '\csrss.exe', '\splwow64.exe', '\WWAHost.exe', '\ApplicationFrameHost.exe']
+  # Parts of Windows that do what others ask, with these rights.
+  helper:
+    ParentCommandLine|contains: ['{3E5FC7F9-9A51-4367-9063-A120244FBEC7}', '{3E000D72-A845-4CD9-BD83-80C07C3B881F}', '{D2E7041B-2927-42FB-8E9F-7CE93B6DC937}', '{E9495B87-D950-4AB5-87A5-FF6D70BF3E90}', '{BD54C901-076B-434E-B6C7-17C531F4AB41}']
+  crash:
+    Image|endswith: ['\WerFault.exe', '\DllHost.exe', '\conhost.exe']
+  line:
+    CommandLine|re: '(?i)\\ms-settings\\shell\\open|\\mscfile\\shell\\open|\\exefile\\shell\\(?:runas|open)|classes\\folder\\shell\\open|DelegateExecute|\bwusa(?:\.exe)?[\x22\x27]?\s.*/extract:|\\AppX82a6gwre4fdg3bt635tn5ctqjf8msdd2\\|\benvironment[\x22\x27]?\s.*\bwindir\b'
+  # A folder whose name only looks like the real one.
+  folder:
+    Image|contains: ['\Windows \', '\Windows.\']
+  condition: (parent and not usual) or (helper and not crash) or line or folder
+level: high
+---
+title: System Program Of Windows In The Wrong Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa009
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1036.005]
+logsource: { product: windows }
+detection:
+  runs:
+    naba.category: process_creation
+  file:
+    naba.category: file_event
+    TargetFilename|re: '(?i)\\(?:svchost|lsass|services|csrss|smss|winlogon|wininit|spoolsv|taskhostw?|dllhost|conhost|rundll32|regsvr32|sihost|ctfmon|runtimebroker|cmd|powershell|mshta|wscript|cscript|certutil|bitsadmin|schtasks|wmic|net1?|reg)\.exe$'
+  file_place:
+    TargetFilename|re: '(?i)^(?:\\\\\?\\)?[a-z]:\\windows\\|\\\$windows\.~|\\windowsapps\\|\\windows\\winsxs\\'
+  name:
+    Image|endswith: ['\svchost.exe', '\lsass.exe', '\services.exe', '\csrss.exe', '\smss.exe', '\winlogon.exe', '\wininit.exe', '\lsm.exe', '\spoolsv.exe', '\taskhostw.exe', '\taskhost.exe', '\dllhost.exe', '\conhost.exe', '\explorer.exe', '\rundll32.exe', '\regsvr32.exe', '\dwm.exe', '\userinit.exe', '\sihost.exe', '\ctfmon.exe', '\RuntimeBroker.exe', '\wuauclt.exe', '\SearchIndexer.exe', '\msiexec.exe', '\werfault.exe']
+  place:
+    Image|contains: ['\Windows\System32\', '\Windows\SysWOW64\', '\Windows\WinSxS\', '\Windows\explorer.exe', '\SystemRoot\', '\Windows\SoftwareDistribution\', '\Windows\SysArm32\', '\Windows\servicing\', '\$WINDOWS.~BT\', '\Windows\UUS\', '\WindowsApps\', '\Windows\Installer\']
+  condition: (runs and name and not place) or (file and not file_place)
+level: high
+---
+title: Service Host Of Windows Started In An Odd Way
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa010
+status: experimental
+author: NabaSIEM
+description: Windows starts it as "svchost.exe -k ..." from services.exe. Code that hides in a program often picks this one.
+tags: [attack.defense-evasion, attack.t1055, attack.t1036]
+logsource: { product: windows, category: process_creation }
+detection:
+  image:
+    Image|endswith: ['\System32\svchost.exe', '\SysWOW64\svchost.exe']
+    CommandLine|re: 'svchost'
+  usual:
+    - CommandLine|re: '(?i)\s-k\s'
+    - ParentImage|endswith: '\MsMpEng.exe'
+  condition: image and not usual
+level: high
+---
+title: Renamed Tool Of Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa011
+status: experimental
+author: NabaSIEM
+description: The program calls itself something else than its maker did, so that nobody notices it.
+tags: [attack.defense-evasion, attack.t1036.003]
+logsource: { product: windows, category: process_creation }
+detection:
+  original:
+    OriginalFileName: [Cmd.Exe, PowerShell.EXE, pwsh.dll, powershell_ise.EXE, RUNDLL32.EXE, REGSVR32.EXE, MSHTA.EXE, wscript.exe, cscript.exe, CertUtil.exe, bitsadmin.exe, wmic.exe, MSBuild.exe, InstallUtil.exe, reg.exe, schtasks.exe, net.exe, net1.exe, psexec.c, PAExec.exe, AdFind.exe, vssadmin.exe, wevtutil.exe, CMSTP.EXE, bcdedit.exe, NTDSUTIL.exe, procdump, nltestrk.exe, whoami.exe, finger.exe, mavinject64.exe, mavinject32.exe, CALC.EXE, NOTEPAD.EXE, sc.exe, taskkill.exe, attrib.exe, csc.exe, expand.exe, extrac32.exe, makecab.exe, curl.exe, 7z.exe, rar.exe, rclone.exe, AutoIt3.exe, python.exe, plink, 'PuTTY suite']
+  same:
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\powershell_ise.exe', '\rundll32.exe', '\regsvr32.exe', '\mshta.exe', '\wscript.exe', '\cscript.exe', '\certutil.exe', '\bitsadmin.exe', '\wmic.exe', '\msbuild.exe', '\installutil.exe', '\reg.exe', '\schtasks.exe', '\net.exe', '\net1.exe', '\psexec.exe', '\psexec64.exe', '\paexec.exe', '\adfind.exe', '\vssadmin.exe', '\wevtutil.exe', '\cmstp.exe', '\bcdedit.exe', '\ntdsutil.exe', '\procdump.exe', '\procdump64.exe', '\nltest.exe', '\whoami.exe', '\finger.exe', '\mavinject.exe', '\calc.exe', '\notepad.exe', '\sc.exe', '\taskkill.exe', '\attrib.exe', '\csc.exe', '\expand.exe', '\extrac32.exe', '\makecab.exe', '\curl.exe', '\7z.exe', '\rar.exe', '\rclone.exe', '\autoit3.exe', '\python.exe', '\pythonw.exe', '\python3.exe', '\plink.exe', '\putty.exe']
+  condition: original and not same
+level: high
+---
+title: Well-Known Attack Tool For Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa012
+status: experimental
+author: NabaSIEM
+description: By its name, or by options that nothing else has.
+tags: [attack.execution, attack.t1588.002, attack.credential-access, attack.t1003, attack.t1558]
+logsource: { product: windows, category: process_creation }
+detection:
+  name:
+    CommandLine|re: '(?i)\b(?:petitpotam|printspoofer|juicypotato\w*|sweetpotato|godpotato|badpotato|roguepotato|efspotato|rottenpotato|nanodump|dumpert|handlekatz|safetykatz|sharpdpapi|sharpup|sharpview|sharpchrome|powerview|powerup|powersploit|nishang|koadic|evil-winrm|krbrelay\w*|kekeo|gmsapasswordreader|inveigh|snaffler|sharpgpoabuse|whisker|pypykatz|soaphound|ligolo\w*|edrfreeze|edr-freeze|edrsilencer|backstab|netexec|nxc|crackmapexec|cme\.exe|certipy|adcspwn|kerbrute|sharpwmi|sharpexec|sharprdp|passwordfox|mailpassview|webbrowserpassview|netpass|wce\.exe|pwdump\w*|fgdump|gsecdump|hashcat\w*|coercer|dfscoerce|memprocfs|selectmyparent)\b'
+  options:
+    CommandLine|re:
+      - '(?i)\b(?:kerberoast|asreproast|asktgt|asktgs|s4u|golden|silver|tgtdeleg)\s.*/(?:ticket|user|nowrap|rc4|aes256|outfile|domain|dc|impersonateuser)\b'
+      - '(?i)\s(?:-c|--?collectionmethods?)\s+(?:all|dconly|session|group|acl|loggedon|trusts)(?:[\s,]|$)'
+      - '(?i)\bcmd(?:\.exe)?[\x22\x27]?\s+/q\s+/c\s.*(?:1>\s*\\\\127\.0\.0\.1\\|2>&1)'
+      - '(?i)\\\\127\.0\.0\.1\\(?:admin|c)\$\\__\d'
+      - '(?i)\s-m\s+\d{3,5}\s.*(?:-a\s+\d|\s-r\s|rockyou|\.dict|wordlist)'
+      - '(?i)\s-l\s+\d+\s+-p\s.*-t\s+[*tu]\b'
+      - '(?i)\s-H\s+(?:[0-9a-f]{32}:)?[0-9a-f]{32}\b'
+      - '(?i)privilege::debug|token::elevate|crypto::|lsadump::|kerberos::|vault::cred|dpapi::'
+      - '(?i)\\pipe\\\w+.{0,20}(?:&|>)|echo\s+\w+\s*>\s*\\\\\.\\pipe\\'
+  image:
+    Image|endswith: ['\hashcat.exe', '\nxc.exe', '\netexec.exe', '\cme.exe', '\kerbrute.exe', '\mimikatz.exe', '\rubeus.exe', '\sharphound.exe', '\soaphound.exe', '\lazagne.exe', '\seatbelt.exe', '\nanodump.exe']
+  condition: name or options or image
+level: high
+---
+title: Command Asks Who Rules The Domain
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa013
+status: experimental
+author: NabaSIEM
+description: Lists of trusted domains, domain controllers and administrators show an intruder where to go next.
+tags: [attack.discovery, attack.t1482, attack.t1087.002, attack.t1069.002, attack.t1018]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\bnltest(?:\.exe)?[\x22\x27]?\s.*/(?:domain_trusts|trusted_domains|dclist|dsgetdc|all_trusts|parentdomain)'
+      - '(?i)\bdsquery(?:\.exe)?[\x22\x27]?\s.*(?:trusteddomain|objectclass|\*\s|-limit\s+0|group|user|computer|server)'
+      - '(?i)(?:\badfind\b|\s-f\s+[\x22\x27]?\(?objectc(?:lass|ategory)=|\s-sc\s+(?:trustdmp|dcmodes|adinfo|dclist|computers_\w+|u:|g:)|\s-gcb\s|\s-subnets\s)'
+      - '(?i)\bnet1?(?:\.exe)?[\x22\x27]?\s+(?:group|localgroup)\s+(?:/domain|/do\b|.*(?:admin|operator|remote desktop)[^/]*(?:/do\w*)?\s*$)'
+      - '(?i)\bnslookup(?:\.exe)?[\x22\x27]?\s.*_(?:ldap|kerberos|gc)\._tcp'
+      - '(?i)\b(?:get-adtrust|get-addomaincontroller|get-domaintrust|get-netdomain\w*|get-netuser|get-netgroup\w*|get-domaincontroller|invoke-userhunter|invoke-sharefinder|get-adreplaccount)\b'
+  condition: line
+falsepositives: [Administrators and tools that take stock of the network]
+level: medium
+---
+title: Windows Program Asks About The Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa0a2
+name: win_asks
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, category: process_creation }
+detection:
+  selection:
+    Image|endswith: ['\whoami.exe', '\ipconfig.exe', '\systeminfo.exe', '\hostname.exe', '\tasklist.exe', '\quser.exe', '\qwinsta.exe', '\query.exe', '\netstat.exe', '\arp.exe', '\route.exe', '\nbtstat.exe', '\nltest.exe', '\driverquery.exe', '\getmac.exe', '\dsquery.exe', '\nslookup.exe', '\gpresult.exe', '\klist.exe', '\cmdkey.exe', '\tree.com', '\fsutil.exe']
+  line:
+    CommandLine|re: '(?i)\bnet1?(?:\.exe)?[\x22\x27]?\s+(?:view|user|users|group|localgroup|accounts|share|session|start|config|use|time)\s*(?:$|/do|[^/]*$)|\bwmic(?:\.exe)?[\x22\x27]?\s+(?:os|computersystem|qfe|useraccount|group|product|logicaldisk|volume|process|service|ntdomain|share|startup|bios)\s.*(?:get|list)|\breg(?:\.exe)?[\x22\x27]?\s+query\s|\bwevtutil(?:\.exe)?[\x22\x27]?\s+(?:qe|query-events)\s|\bcmd(?:\.exe)?[\x22\x27]?\s+/c\s+[\x22\x27]?(?:ver|set|dir|vol)\b|\bsc(?:\.exe)?[\x22\x27]?\s+query|gathernetworkinfo\.vbs|\bget-(?:winevent|eventlog|computerinfo|localuser|localgroupmember|netipaddress|nettcpconnection|smbshare|process|service)\b'
+  condition: selection or line
+level: informational
+---
+title: Many Questions About A Windows Machine At Once
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa014
+status: experimental
+author: NabaSIEM
+description: Whoever comes to an unknown machine looks around first. People who know it seldom ask so much at once.
+tags: [attack.discovery, attack.t1082, attack.t1033, attack.t1057, attack.t1049, attack.t1016]
+correlation:
+  type: value_count
+  rules: [win_asks]
+  group-by: [naba.host, naba.user]
+  timespan: 3m
+  condition: { field: naba.cmdline, gte: 7 }
+falsepositives: [Scripts that take stock, and administrators who look for a fault]
+level: medium
+---
+title: Windows Itself Asks Who It Is
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa015
+status: experimental
+author: NabaSIEM
+description: The system account has no need to ask. Somebody who just became it does, to see whether it worked.
+tags: [attack.discovery, attack.t1033, attack.privilege-escalation]
+logsource: { product: windows, category: process_creation }
+detection:
+  image:
+    Image|endswith: '\whoami.exe'
+  who:
+    User|contains: ['\SYSTEM', '\NETWORK SERVICE', '\LOCAL SERVICE', 'IIS APPPOOL\', '\MSSQL', 'NT SERVICE\']
+  level4:
+    IntegrityLevel: [System, S-1-16-16384]
+  rights:
+    CommandLine|re: '(?i)\s[-/](?:priv|all|groups)\b'
+  condition: image and (who or level4 or rights)
+falsepositives: [Management scripts]
+level: medium
+---
+title: Passwords Searched Or Listed By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa016
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1552.001, attack.t1552.002, attack.t1555, attack.t1552.006]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\b(?:findstr|select-string|sls|find)(?:\.exe)?\b.*(?:cpassword|passw|passwd|\bpwd\b|credential|secret)'
+      - '(?i)\bcmdkey(?:\.exe)?[\x22\x27]?\s.*/(?:list|l\b|generic|add)'
+      - '(?i)\bvaultcmd(?:\.exe)?[\x22\x27]?\s.*/list'
+      - '(?i)\bnetsh(?:\.exe)?[\x22\x27]?\s.*wlan\s.*key\s*=\s*clear'
+      - '(?i)\breg(?:\.exe)?[\x22\x27]?\s+query\s.*(?:/f\s+[\x22\x27]?passw|\\winlogon|putty\\sessions|\\snmp\\|realvnc|tightvnc|\\lsa\b)'
+      - '(?i)\bappcmd(?:\.exe)?[\x22\x27]?\s+list\s.*(?:passw|/text:|/config)'
+      - '(?i)\bkeymgr\.dll.*KRShowKeyMgr'
+      - '(?i)\b(?:copy|xcopy|robocopy|esentutl|type|copy-item|cp|7z|rar)\b.*(?:\\Login Data|\\logins\.json|\\key[34]\.db|\\Network\\Cookies|\\Local State|\\Microsoft\\(?:Credentials|Protect|Vault))'
+      - '(?i)\bcurl\S*\s.*(?:\\network\\cookies|\\cookies\.sqlite|--cookie-jar\s+\S*\\)'
+      - '(?i)\bdir\s.*/s\s.*\*?(?:pass|cred|\.kdbx|\.ppk|\.rdp|unattend|vnc)'
+  condition: line
+falsepositives: [Administrators who look for a setting]
+level: medium
+---
+title: Account Made Or Raised By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa017
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1136, attack.t1098]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)\bnet1?(?:\.exe)?[\x22\x27]?\s+(?:user|group|localgroup)\s.*/ad?d?\b|\b(?:new-localuser|add-localgroupmember|new-aduser|add-adgroupmember|add-domaingroupmember)\b|\bdsadd(?:\.exe)?[\x22\x27]?\s+user|winnt://.*\.create\(|\bnet1?(?:\.exe)?[\x22\x27]?\s+user\s.*/active:y'
+  condition: line
+falsepositives: [Administrators, and software that makes an account for itself]
+level: medium
+---
+title: Task Or Service Made By A Suspicious Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa018
+status: experimental
+author: NabaSIEM
+description: It starts a script, something from a folder of users, or something from the network, again and again.
+tags: [attack.persistence, attack.execution, attack.t1053.005, attack.t1543.003]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\bschtasks(?:\.exe)?[\x22\x27]?\s.*/create\s.*(?:powershell|pwsh|mshta|wscript|cscript|rundll32|regsvr32|bitsadmin|certutil|cmd(?:\.exe)?\s*/|\\temp\\|\\appdata\\|\\users\\|%\w*temp%|%appdata%|%public%|https?:|\\perflogs\\|\\programdata\\[^\\]+\.\w{3}\b)'
+      - '(?i)\bschtasks(?:\.exe)?[\x22\x27]?\s.*/create\s.*(?:/ru\s+[\x22\x27]?(?:nt authority\\)?system|/sc\s+(?:onlogon|onstart|minute|onidle)|/xml\s)'
+      - '(?i)\b(?:sc(?:\.exe)?[\x22\x27]?\s+(?:\\\\\S+\s+)?(?:create|config)\s.*binpath\s*=|new-service\s.*-binarypathname).*(?:cmd(?:\.exe)?\b|powershell|pwsh|rundll32|mshta|\\users\\|\\temp\\|\\programdata\\|\\perflogs\\|\\\\\w)'
+      - '(?i)\bat(?:\.exe)?[\x22\x27]?\s+(?:\\\\\S+\s+)?\d{1,2}:\d\d\s.*(?:/interactive|/every|cmd|powershell|\.exe|\.bat)'
+      - '(?i)\breg(?:\.exe)?[\x22\x27]?\s+add\s.*\\services\\[^\\]+[\x22\x27]?\s.*(?:imagepath|servicedll|failurecommand)'
+      - '(?i)\bwmic(?:\.exe)?[\x22\x27]?\s.*service\s.*(?:call\s+(?:create|change)|changestartmode)'
+  installed:
+    ParentImage|contains: [':\Program Files\', ':\Program Files (x86)\']
+    CommandLine|contains: '/XML'
+  condition: line and not installed
+falsepositives: [Installers, and scripts of administrators]
+level: medium
+---
+title: Command Makes Something Start With Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa019
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1547.001, attack.t1546.012, attack.t1037.001, attack.t1112]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)(?:\breg(?:\.exe)?[\x22\x27]?\s+(?:add|import)|(?:set|new)-itemproperty|setstringvalue|setexpandedstringvalue|\bregini\b|stdregprov).*(?:\\CurrentVersion\\(?:Policies\\Explorer\\)?Run|\\Winlogon|\\Image File Execution Options\\|\\SilentProcessExit\\|\\AppInit_DLLs|UserInitMprLogonScript|\\Active Setup\\|\\Command Processor[\x22\x27]?\s.*AutoRun|User Shell Folders|\\Netsh\b|\\Print\\Monitors\\|\\Lsa[\x22\x27]?\s.*(?:Packages)|\\AMSI\\Providers|\\Autodial)'
+  condition: line
+falsepositives: [Installers]
+level: medium
+---
+title: Safety Setting Of Windows Weakened By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa020
+status: experimental
+author: NabaSIEM
+description: Afterwards passwords can be read from memory, somebody can sign in from afar, or an account no longer shows.
+tags: [attack.defense-evasion, attack.t1112, attack.t1562, attack.t1564.002, attack.t1021.001]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)(?:\breg(?:\.exe)?[\x22\x27]?\s+(?:add|delete)|(?:set|new|remove)-itemproperty|setdwordvalue).*(?:UseLogonCredential|DisableRestrictedAdmin|LocalAccountTokenFilterPolicy|EnableLUA|ConsentPromptBehaviorAdmin|SpecialAccounts\\UserList|fDenyTSConnections|\\RDP-Tcp|\\Terminal Server|LmCompatibilityLevel|NoLMHash|RestrictAnonymous|\\Policies\\System[\x22\x27]?\s.*Disable|\\Policies\\Microsoft\\(?:FVE|Windows\\System)|VBAWarnings|AccessVBOM|DisableTaskMgr|DisableRegistryTools|\\Lsa[\x22\x27]?\s)|\bmanage-bde\b.*(?:-off|-protectors\s+-disable)|\bfsutil(?:\.exe)?[\x22\x27]?\s+behavior\s+set\s+symlinkevaluation'
+  condition: line
+falsepositives: [Administrators who switch on remote desktop]
+level: medium
+---
+title: Command Reaches For Another Windows Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa021
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.execution, attack.t1021.002, attack.t1021.006, attack.t1047, attack.t1570, attack.t1563.002]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re:
+      - '(?i)\bwmic(?:\.exe)?[\x22\x27]?\s.*(?:/node:|process\s.*call\s.*create)'
+      - '(?i)\bschtasks(?:\.exe)?[\x22\x27]?\s.*(?:/(?:create|run)\s.*/s\s+\S|/s\s+\S+\s.*/(?:create|run))'
+      - '(?i)\bsc(?:\.exe)?[\x22\x27]?\s+\\\\\S+\s+(?:create|start|config|delete)'
+      - '(?i)\b(?:psexec(?:64)?|paexec|remcom|csexec|xcmd)(?:\.exe)?[\x22\x27]?\s.*\\\\'
+      - '(?i)\bwinrs(?:\.exe)?[\x22\x27]?\s.*[-/]r(?:emote)?:'
+      - '(?i)\b(?:enter-pssession|invoke-command|new-pssession|invoke-wmimethod|invoke-cimmethod|get-wmiobject|new-cimsession)\b.*-(?:computername|cn|computer|cimsession)\s'
+      - '(?i)\bnet1?(?:\.exe)?[\x22\x27]?\s+use\s.*\\\\\S+\\(?:admin|c|d|ipc)\$'
+      - '(?i)\b(?:copy|xcopy|robocopy|move|copy-item|type)(?:\.exe)?\b.*\\\\[\w-][\w.-]*\\(?:admin|[a-z])\$'
+      - '(?i)\btscon(?:\.exe)?[\x22\x27]?\s+\d+\s.*/dest:'
+      - '(?i)\bmstsc(?:\.exe)?[\x22\x27]?\s.*/shadow:'
+      - '(?i)\bGetTypeFromProgID\(.*,\s*[\x22\x27]?[\w.-]+[\x22\x27]?\)'
+  condition: line
+falsepositives: [Administrators]
+level: medium
+---
+title: Shell Started From Another Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa022
+status: experimental
+author: NabaSIEM
+description: The parent is a part of Windows that carries out what comes over the network.
+tags: [attack.lateral-movement, attack.execution, attack.t1021.006, attack.t1047, attack.t1021.003, attack.t1569.002]
+logsource: { product: windows, category: process_creation }
+detection:
+  parent:
+    ParentImage|endswith: ['\wsmprovhost.exe', '\winrshost.exe', '\WmiPrvSE.exe', '\psexesvc.exe', '\paexec.exe', '\remcomsvc.exe', '\csexecsvc.exe', '\scrcons.exe']
+  mmc:
+    ParentImage|endswith: '\mmc.exe'
+  child:
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\mshta.exe', '\wscript.exe', '\cscript.exe', '\rundll32.exe', '\regsvr32.exe', '\whoami.exe', '\net.exe', '\msbuild.exe', '\certutil.exe', '\bitsadmin.exe', '\reg.exe', '\schtasks.exe']
+  # Objects that Windows starts for a caller from outside.
+  object:
+    Image|endswith: '\mshta.exe'
+    CommandLine|contains: '-Embedding'
+  condition: ((parent or mmc) and child) or object
+falsepositives: [Software management such as SCCM, and monitoring]
+level: medium
+---
+title: Service Of Windows Started A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa023
+status: experimental
+author: NabaSIEM
+description: Services are programs and need no shell. Tools for moving from machine to machine use one.
+tags: [attack.execution, attack.lateral-movement, attack.privilege-escalation, attack.t1569.002, attack.t1543.003]
+logsource: { product: windows, category: process_creation }
+detection:
+  service:
+    ParentImage|endswith: '\services.exe'
+  # Runs what the machine must do before anybody signs in, and starts no shell.
+  core:
+    ParentImage|endswith: ['\spoolsv.exe', '\lsass.exe', '\winlogon.exe', '\csrss.exe', '\wininit.exe', '\utilman.exe', '\sethc.exe', '\osk.exe', '\magnify.exe', '\narrator.exe', '\displayswitch.exe', '\atbroker.exe', '\dns.exe', '\smss.exe']
+  child:
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\mshta.exe', '\whoami.exe', '\net.exe']
+  # A shell that waits for commands. Only the task planner starts shells, and gives them work.
+  host:
+    ParentImage|endswith: '\svchost.exe'
+    CommandLine|re: '(?i)^[\x22\x27]?(?:c:\\windows\\system32\\)?(?:cmd|powershell)(?:\.exe)?[\x22\x27]?\s*$'
+  planner:
+    ParentCommandLine|re: '(?i)-s\s+(?:schedule|appinfo|seclogon)|-k\s+netsvcs\s*$'
+  condition: ((service or core) and child) or (host and not planner)
+falsepositives: [Printer drivers that run a script when they are installed]
+level: high
+---
+title: Web Or Database Server On Windows Started A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa024
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.initial-access, attack.t1505.003, attack.t1190, attack.t1505.001]
+logsource: { product: windows, category: process_creation }
+detection:
+  parent:
+    ParentImage|endswith: ['\w3wp.exe', '\httpd.exe', '\nginx.exe', '\php-cgi.exe', '\php.exe', '\php-fpm.exe', '\sqlservr.exe', '\mysqld.exe', '\postgres.exe', '\oracle.exe', '\UMWorkerProcess.exe', '\ws_tomcatservice.exe', '\caddy.exe', '\lighttpd.exe', '\coldfusion.exe', '\mariadbd.exe']
+  java:
+    ParentImage|re: '(?i)\\(?:tomcat\w*|java|javaw|prunsrv)\.exe$'
+    ParentCommandLine|contains: [tomcat, catalina, weblogic, jboss, wildfly, jetty, confluence, jira, coldfusion, solr, activemq, vmware]
+  child:
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\whoami.exe', '\net.exe', '\net1.exe', '\ipconfig.exe', '\systeminfo.exe', '\certutil.exe', '\bitsadmin.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\curl.exe', '\wmic.exe', '\nltest.exe', '\tasklist.exe', '\reg.exe', '\sh.exe', '\bash.exe']
+  condition: (parent or java) and child
+falsepositives: [Web pages that call a program by design]
+level: high
+---
+title: Script From A Download Or An Archive Started
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa025
+status: experimental
+author: NabaSIEM
+description: The usual first step after a mail with an attachment.
+tags: [attack.execution, attack.initial-access, attack.t1204.002, attack.t1059.005, attack.t1059.007]
+logsource: { product: windows, category: process_creation }
+detection:
+  host:
+    Image|endswith: ['\wscript.exe', '\cscript.exe', '\mshta.exe']
+  original:
+    OriginalFileName: [wscript.exe, cscript.exe, MSHTA.EXE]
+  place:
+    CommandLine|re: '(?i)\\downloads\\|\\temp\\|\\appdata\\|\\users\\public\\|\\programdata\\|\\desktop\\|\\perflogs\\|\\\\[^\\\s]+@?\w*\\davwwwroot|//e:\s*(?:vbscript|jscript|javascript)|\.(?:jse|vbe|wsf|wsh|csv|txt|log|dat|jpe?g|png|gif|pdf|xls)\b'
+  # Opened inside the window of an archive program, without unpacking.
+  archive:
+    CommandLine|re: '(?i)\\(?:temp\d+_[^\\]+\.zip|rar\$\w+|7z[oe]\w+|bnz\.\w+)\\.*\.(?:exe|scr|js|jse|vbs|vbe|wsf|hta|bat|cmd|ps1|lnk|com|pif)\b'
+  condition: ((host or original) and place) or archive
+falsepositives: [Scripts of a company that are kept in such folders]
+level: medium
+---
+title: Program Started From A Folder Without Programs
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa026
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.execution, attack.t1036.005, attack.t1204.002]
+logsource: { product: windows, category: process_creation }
+detection:
+  folder:
+    Image|contains: ['\Users\Public\', '\$Recycle.Bin\', '\PerfLogs\', '\Windows\Fonts\', '\Windows\Tasks\', '\Windows\Debug\', '\Windows\Media\', '\Windows\Help\', '\Windows\addins\', '\Windows\IME\', '\Windows\Cursors\', '\Windows\Web\', '\Windows\System32\Tasks\', '\spool\drivers\color\', '\System Volume Information\', '\Intel\Logs\', '\HarddiskVolumeShadowCopy', '\Contacts\', '\Searches\', '$index_allocation']
+  loose:
+    Image|re: '(?i)^[a-z]:\\(?:programdata|users)\\[^\\]+\.(?:exe|scr|com|pif)$'
+  ime:
+    Image|contains: ['\Windows\IME\IMEJP', '\Windows\IME\IMEKR', '\Windows\IME\IMETC', '\Windows\IME\SHARED']
+  condition: (folder or loose) and not ime
+level: high
+---
+title: Program That Looks Like A Document
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa027
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.execution, attack.t1036.007, attack.t1204.002]
+logsource: { product: windows }
+detection:
+  program:
+    Image|re: &double '(?i)\.(?:pdf|docx?|xlsx?|pptx?|rtf|txt|csv|jpe?g|png|gif|mp[34]|zip|html?)[\s_]*\.(?:exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|lnk|ps1|iso|img)$'
+    naba.category: process_creation
+  file:
+    TargetFilename|re: *double
+    naba.category: file_event
+  # Windows itself lists what was opened last in this way.
+  recent:
+    TargetFilename|contains: ['\Recent\', '\Office\Recent', '\Start Menu\Programs\']
+  condition: program or (file and not recent)
+level: high
+---
+title: Files Taken From A Shadow Copy
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa028
+status: experimental
+author: NabaSIEM
+description: The way to read files that Windows keeps locked, such as the list of all passwords.
+tags: [attack.credential-access, attack.defense-evasion, attack.t1003.002, attack.t1003.003, attack.t1006]
+logsource: { product: windows }
+detection:
+  line:
+    CommandLine|re: &shadow '(?i)harddiskvolumeshadowcopy|\bvssadmin(?:\.exe)?[\x22\x27]?\s.*create\s+shadow|\bdiskshadow(?:\.exe)?[\x22\x27]?\s.*(?:[-/]s\s|exec)|shadowcopy[\x22\x27]?\s.*call\s+create|win32_shadowcopy.*create|\bwbadmin(?:\.exe)?[\x22\x27]?\s.*start\s.*(?:ntds|systemstate)|\besentutl(?:\.exe)?[\x22\x27]?\s.*/vss'
+  script:
+    ScriptBlockText|re: *shadow
+  condition: line or script
+falsepositives: [Backup software]
+level: medium
+---
+title: Way Through The Firewall Opened From Inside
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa029
+status: experimental
+author: NabaSIEM
+description: A tunnel makes a port of this network reachable from outside, or hands connections on.
+tags: [attack.command-and-control, attack.t1572, attack.t1090]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)\b(?:ssh|plink)(?:\.exe)?[\x22\x27]?\s(?:.*\s)?-R\s*\S*\d+:|\bnetsh(?:\.exe)?[\x22\x27]?\s.*portproxy\s.*(?:add|set)\s|\bngrok(?:\.exe)?[\x22\x27]?\s+(?:tcp|http|start|config)|\bcloudflared(?:\.exe)?[\x22\x27]?\s.*tunnel|\bchisel\S*\s+(?:client|server)\s|\bfrpc(?:\.exe)?\b.*-c\s|\b(?:gost|iox|revsocks|rathole|bore|localtonet|ligolo\S*)(?:\.exe)?[\x22\x27]?\s.*(?:-L|-connect|local|client|fwd|proxy)|\bdevtunnel(?:\.exe)?[\x22\x27]?\s+host|\bcode(?:\.exe|\.cmd)?[\x22\x27]?\s+tunnel'
+  condition: line
+falsepositives: [Developers who show their work to others]
+level: high
+---
+title: Traces Removed From A Windows Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa030
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1070, attack.t1070.004, attack.t1070.006, attack.t1564.001]
+logsource: { product: windows }
+detection:
+  line:
+    CommandLine|re: &traces '(?i)\bfsutil(?:\.exe)?[\x22\x27]?\s.*usn\s+deletejournal|\bcipher(?:\.exe)?[\x22\x27]?\s.*/w:|\bsdelete(?:64)?(?:\.exe)?\b|\b(?:del|remove-item|rm|erase)\b.*(?:\\prefetch\\|\\winevt\\logs|\\recent\\|appcompat\\programs)|\battrib(?:\.exe)?[\x22\x27]?\s.*\+[hs]\s.*(?:\.exe|\.dll|\.ps1|\.bat|\.vbs|\\temp|\\appdata|\\programdata)|\.(?:lastwritetime|creationtime|lastaccesstime)(?:utc)?\s*=|\breg(?:\.exe)?[\x22\x27]?\s+delete\s.*(?:\\RunMRU|\\UserAssist|\\TypedPaths|\\Terminal Server Client|\\ShellBags|\\AppCompatCache)|\bping(?:\.exe)?\s.*&.*\bdel\b|\btimeout(?:\.exe)?\s.*&.*\bdel\b|::\$index_allocation'
+  script:
+    ScriptBlockText|re: *traces
+  condition: line or script
+falsepositives: [Programs that clean up behind themselves]
+level: medium
+---
+title: Browser Started To Be Controlled By A Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa031
+status: experimental
+author: NabaSIEM
+description: Whoever controls the browser of a person acts with all of that person's sign-ins.
+tags: [attack.credential-access, attack.collection, attack.t1539, attack.t1185, attack.t1176, attack.t1105]
+logsource: { product: windows, category: process_creation }
+detection:
+  image:
+    Image|endswith: ['\chrome.exe', '\msedge.exe', '\brave.exe', '\firefox.exe', '\opera.exe', '\vivaldi.exe']
+  line:
+    CommandLine|re: '(?i)--remote-debugging-p|--headless.*(?:https?:|--dump-dom|--screenshot|--print-to-pdf)|--load-extension=|--disable-extensions-except='
+  condition: image and line
+falsepositives: [Tests of web pages]
+level: medium
+---
+title: Office Or Reader Started A Program From A User's Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa032
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.initial-access, attack.t1204.002, attack.t1566.001, attack.t1203]
+logsource: { product: windows, category: process_creation }
+detection:
+  parent:
+    ParentImage|endswith: ['\WINWORD.EXE', '\EXCEL.EXE', '\POWERPNT.EXE', '\MSPUB.EXE', '\ONENOTE.EXE', '\EQNEDT32.EXE', '\MSACCESS.EXE', '\VISIO.EXE', '\AcroRd32.exe', '\Acrobat.exe', '\FoxitReader.exe', '\FoxitPDFReader.exe']
+  child:
+    Image|contains: ['\Users\', '\Temp\', '\ProgramData\']
+  updater:
+    Image|contains: ['\AppData\Local\Microsoft\', '\Adobe\', '\Foxit', '\Microsoft\EdgeWebView\', '\Zoom\', '\Teams\']
+  condition: parent and child and not updater
+level: high
+---
+title: Documents Gathered By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa033
+status: experimental
+author: NabaSIEM
+description: Collected from everywhere into one place or one archive, the last step before they leave.
+tags: [attack.collection, attack.t1119, attack.t1005, attack.t1560.001]
+logsource: { product: windows }
+detection:
+  line:
+    CommandLine|re: &gather '(?is)\bfor\s+/r\s.*\bcopy\b|\b(?:copy|xcopy|robocopy)\b.*\*\.(?:docx?|xlsx?|pdf|pptx?|pst|ost|kdbx|csv)\b|\bdir\s.*/s\s.*\.(?:docx?|xlsx?|pdf|pptx?|pst|kdbx)\b|compress-archive\s.*(?:temp|public|programdata|perflogs)|get-childitem\s.*-recurse.*(?:docx?|xlsx?|pdf|pst|kdbx).*copy-item'
+  script:
+    ScriptBlockText|re: *gather
+  condition: line or script
+falsepositives: [Backup scripts]
+level: medium
+---
+title: Whole Network Asked Who Is There
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa034
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.t1018]
+logsource: { product: windows }
+detection:
+  line:
+    CommandLine|re: &sweep '(?is)\bfor\s+/l\s.*\b(?:ping|nslookup|net\s+view|arp)\b|1\.\.25\d\s*\|?.*(?:test-connection|test-netconnection|ping|tcpclient|resolve-dnsname)'
+  script:
+    ScriptBlockText|re: *sweep
+  condition: line or script
+falsepositives: [Administrators]
+level: medium
+---
+title: Owner Or Rights Of Files Taken Over By Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa035
+status: experimental
+author: NabaSIEM
+description: Needed to replace parts of Windows, and to encrypt files of others.
+tags: [attack.defense-evasion, attack.impact, attack.t1222.001]
+logsource: { product: windows, category: process_creation }
+detection:
+  line:
+    CommandLine|re: '(?i)\btakeown(?:\.exe)?[\x22\x27]?\s.*/(?:r\b|a\b|f\s+[\x22\x27]?(?:c:\\windows|%windir%|%systemroot%))|\bicacls(?:\.exe)?[\x22\x27]?\s.*/grant(?::r)?\s+[\x22\x27]?(?:everyone|\*s-1-1-0|users|\*s-1-5-32-545|\*s-1-5-11):\S*f'
+  condition: line
+falsepositives: [Administrators who repair rights]
+level: medium
+---
+title: Program Looks For Keys In All Files
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa036
+status: experimental
+author: NabaSIEM
+description: Good for checking the own code. Worms that spread through packages of developers bring the same programs along.
+tags: [attack.credential-access, attack.t1552.001, attack.t1195.001]
+logsource: { category: process_creation }
+detection:
+  tool:
+    CommandLine|re: '(?i)\b(?:trufflehog|gitleaks|noseyparker|titus|kingfisher|detect-secrets)(?:\.exe)?[\x22\x27]?\s+(?:filesystem|git|dir|detect|scan|github|\.)'
+  parent:
+    ParentImage|re: '(?i)[\\/](?:node|npm|bun|deno|python[\d.]*|pip[\d.]*)(?:\.exe)?$'
+  worm:
+    CommandLine|re: '(?i)\bsha[i1]-?hulud\b'
+  condition: (tool and parent) or worm
+falsepositives: [Checks before a commit]
+level: high
+---
+title: Script Compiled On The Way By An Unusual Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa037
+status: experimental
+author: NabaSIEM
+description: Source code becomes a program here on the machine, so no filter saw it on the way in.
+tags: [attack.defense-evasion, attack.t1027.004]
+logsource: { product: windows, category: process_creation }
+detection:
+  image:
+    Image|endswith: ['\csc.exe', '\vbc.exe', '\jsc.exe', '\ilasm.exe']
+  parent:
+    ParentImage|endswith: ['\wscript.exe', '\cscript.exe', '\mshta.exe', '\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe', '\cmd.exe', '\rundll32.exe', '\regsvr32.exe', '\wmiprvse.exe', '\w3wp.exe']
+  place:
+    CommandLine|re: '(?i)\\(?:temp|users\\public|downloads|perflogs|programdata)\\'
+  condition: image and parent and place
+falsepositives: [Web servers that compile their pages]
+level: medium
+---
+title: Code Hidden Inside A Windows Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa038
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.defense-evasion, attack.t1059.006, attack.t1027]
+logsource: { product: windows, category: process_creation }
+detection:
+  language:
+    CommandLine|re: '(?i)\b(?:python[\d.]*|pythonw|perl|ruby|php|node|bun|deno|lua)(?:\.exe)?[\x22\x27]?\s+(?:-\S+\s+)*-\w*[cer]\w*\s'
+  hidden:
+    CommandLine|re: '(?i)b64decode|base64_decode|frombase64|unhexlify|fromhex|zlib\.decompress|gzinflate|marshal\.loads|codecs\.decode|\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x|buffer\.from\(.*base64'
+  condition: language and hidden
+falsepositives: [Scripts of administrators that decode something]
+level: medium

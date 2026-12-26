@@ -1,0 +1,26 @@
+id: mongodb
+description: Sign-ins at MongoDB 4.4 and later
+match:
+  format: json
+  exists: [t.$date, ctx, msg, attr]
+  equals: { c: [ACCESS] }
+order: 85
+class_uid: 3002
+logsource: { product: mongodb, service: access }
+time: [t.$date]
+extract:
+  - field: attr.client
+    pattern: '^\[?(?P<from_ip>[0-9A-Fa-f.:]+?)\]?:\d+$'
+  - field: attr.remote
+    pattern: '^\[?(?P<from_ip>[0-9A-Fa-f.:]+?)\]?:\d+$'
+map:
+  user: [attr.principalName, attr.user, attr.user.user]
+  src_ip: [from_ip]
+  message: [msg]
+by:
+  - field: msg
+    cases:
+      Authentication failed: { set: { activity: logon, outcome: failure } }
+      Failed to authenticate: { set: { activity: logon, outcome: failure } }
+      Authentication succeeded: { set: { activity: logon, outcome: success } }
+      Successfully authenticated: { set: { activity: logon, outcome: success } }

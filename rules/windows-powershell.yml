@@ -1,0 +1,17 @@
+title: Encoded PowerShell Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1c01
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.t1059.001]
+logsource: { product: windows, category: process_creation }
+detection:
+  image:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\powershell_ise.exe']
+  original:
+    OriginalFileName: [PowerShell.EXE, pwsh.dll]
+  # PowerShell accepts every beginning of the word, with - or / or a long dash.
+  flag:
+    CommandLine|re: '(?i)\s[-/\x{2013}\x{2014}]e(?:c|n|nc|nco\w*)?\s+[\x22\x27]?[A-Za-z0-9+/=]{8,}'
+  condition: (image or original) and flag
+falsepositives: [Management tools that encode their scripts]
+level: high

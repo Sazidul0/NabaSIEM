@@ -1,0 +1,41 @@
+id: fortigate
+description: FortiGate firewalls
+match:
+  format: kv
+  exists: [logid, type, subtype, devname]
+class_uid: 4001
+sensor: true
+logsource: { product: fortigate, category: firewall }
+time: [eventtime]
+extract:
+  - field: ui
+    pattern: '\((?P<ui_ip>[0-9a-fA-F.:]+)\)'
+alias:
+  dst_port: [dstport]
+  src_port: [srcport]
+map:
+  host: [devname]
+  user: [user, unauthuser]
+  src_ip: [srcip, remip, ui_ip]
+  dst_ip: [dstip]
+  domain: [hostname, qname]
+  hash: [filehash]
+  activity: [action]
+  message: [logdesc, msg, attack, virus]
+finding:
+  id: subtype
+  title: attack
+  severity: severity
+  levels: { critical: high, high: high, medium: medium, low: low, info: none, "*": none }
+by:
+  - field: type
+    cases:
+      traffic: { service: traffic }
+      utm: { service: utm }
+      event: { class_uid: 6003, service: event }
+  - field: logdesc
+    cases:
+      Admin login failed: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      Admin login successful: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      SSL VPN login fail: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      SSL VPN tunnel up: { class_uid: 3002, set: { activity: logon, outcome: success } }

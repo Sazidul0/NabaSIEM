@@ -1,0 +1,40 @@
+id: entra-sign-in
+description: Sign-ins to Microsoft 365 and Azure, from Microsoft Graph or a diagnostic setting
+match:
+  format: json
+  any: [conditionalAccessStatus, properties.conditionalAccessStatus]
+order: 60
+class_uid: 3002
+sensor: true
+logsource: { product: azure, service: signinlogs }
+time: [createdDateTime, time]
+lift: [properties]
+alias:
+  ResultType: [status.errorCode, resultType]
+  ResultDescription: [status.failureReason, resultDescription]
+  ClientAppUsed: [clientAppUsed]
+  ConditionalAccessStatus: [conditionalAccessStatus]
+  Country: [location.countryOrRegion]
+map:
+  user: [userPrincipalName]
+  src_ip: [ipAddress, callerIpAddress]
+  message: [status.failureReason, appDisplayName]
+by:
+  - field: ResultType
+    cases:
+      "0": { set: { activity: logon, outcome: success } }
+      # Wrong password, unknown, locked and disabled accounts.
+      "50126": { set: { activity: logon, outcome: failure } }
+      "50034": { set: { activity: logon, outcome: failure } }
+      "50053": { set: { activity: logon, outcome: failure } }
+      "50055": { set: { activity: logon, outcome: failure } }
+      "50056": { set: { activity: logon, outcome: failure } }
+      "50057": { set: { activity: logon, outcome: failure } }
+      "50059": { set: { activity: logon, outcome: failure } }
+      "50064": { set: { activity: logon, outcome: failure } }
+      # The password was right, but the second proof was refused or never came.
+      "50074": { set: { activity: second_factor, outcome: failure } }
+      "50076": { set: { activity: second_factor, outcome: failure } }
+      "50079": { set: { activity: second_factor, outcome: failure } }
+      "500121": { set: { activity: second_factor, outcome: failure } }
+      "*": { set: { activity: logon, outcome: incomplete } }

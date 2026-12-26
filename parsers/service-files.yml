@@ -1,0 +1,37 @@
+id: service-files
+description: Sign-ins in the log files that MySQL, MariaDB, PostgreSQL, vsftpd and Exim write themselves
+match:
+  format: text
+  pattern: { message: "Access denied for user '|(?:FATAL|LOG): +(?:password authentication failed for user|no pg_hba\\.conf entry for host|connection authorized: user=)|(?:OK|FAIL) LOGIN: Client \"|authenticator failed for .*: 535 " }
+order: 120
+class_uid: 3002
+logsource: { product: linux, service: auth }
+# Only where the line says that it is in UTC. A wrong hour is worse than the time of arrival.
+time: [log_time]
+extract:
+  - field: message
+    pattern: "^(?:(?P<log_time>\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?Z) )?.*?Access denied for user '(?P<service_user>[^']*)'@'(?P<from_ip>[^']*)'"
+    set: { activity: logon, outcome: failure }
+  # PostgreSQL names the address only when log_line_prefix has %h, and who signed in only with log_connections.
+  - field: message
+    pattern: '^(?:(?P<log_time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?) UTC )?.*?FATAL: +no pg_hba\.conf entry for host "(?P<from_ip>[^"]+)", user "(?P<service_user>[^"]*)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^(?:(?P<log_time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?) UTC )?(?:.*?[ @\[](?P<from_ip>\d{1,3}(?:\.\d{1,3}){3}|(?:[0-9a-f]*:){2,7}[0-9a-f]+)(?:\(\d+\))?\b.*)?.*?FATAL: +password authentication failed for user "(?P<service_user>[^"]*)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^(?:(?P<log_time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?) UTC )?(?:.*?[ @\[](?P<from_ip>\d{1,3}(?:\.\d{1,3}){3}|(?:[0-9a-f]*:){2,7}[0-9a-f]+)(?:\(\d+\))?\b.*)?.*?LOG: +connection authorized: user=(?P<service_user>\S+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '\[(?P<service_user>[^\]]*)\] FAIL LOGIN: Client "(?P<from_ip>[^"]+)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '\[(?P<service_user>[^\]]*)\] OK LOGIN: Client "(?P<from_ip>[^"]+)"'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'authenticator failed for .*?\[(?P<from_ip>[0-9a-fA-F.:]+)\](?::\d+)?: 535 .*?(?:\(set_id=(?P<service_user>[^)]*)\))?$'
+    set: { activity: logon, outcome: failure }
+map:
+  user: [service_user]
+  src_ip: [from_ip]
+  message: [message]

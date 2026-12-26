@@ -1,0 +1,19 @@
+id: pfsense
+description: The packet filter of pfSense and OPNsense
+match:
+  pattern:
+    message: '^(?:.{0,80}filterlog(?:\[\d+\])?: )?\d+,\d*,[^,]*,[^,]*,[^,]+,\w+,(?:block|pass|reject|unkn[^,]*),(?:in|out),[46],'
+class_uid: 4001
+sensor: true
+logsource: { product: pfsense, category: firewall }
+extract:
+  - field: message
+    pattern: '(?P<filter_rule>\d+),\d*,[^,]*,[^,]*,(?P<interface>[^,]+),\w+,(?P<filter_action>\w+),(?P<direction>in|out),4,(?:[^,]*,){7}(?P<proto>\w+),\d+,(?P<from_ip>[^,]+),(?P<to_ip>[^,\s]+)(?:,(?P<src_port>\d+),(?P<dst_port>\d+))?'
+  - field: message
+    pattern: '(?P<filter_rule>\d+),\d*,[^,]*,[^,]*,(?P<interface>[^,]+),\w+,(?P<filter_action>\w+),(?P<direction>in|out),6,(?:[^,]*,){3}(?P<proto>[\w-]+),\d+,\d+,(?P<from_ip>[^,]+),(?P<to_ip>[^,\s]+)(?:,(?P<src_port>\d+),(?P<dst_port>\d+))?'
+map:
+  host: [host]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  activity: [filter_action]
+  message: [message]

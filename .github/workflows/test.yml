@@ -1,0 +1,57 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  RUSTFLAGS: -D warnings
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang
+      - run: rustup toolchain install 1.90 --profile minimal -c clippy && rustup default 1.90
+      - run: cargo clippy --locked --workspace --all-targets --features nabasiem-agent/yara
+      - run: cargo test --locked --features nabasiem-agent/yara
+      # Once more with root rights, so that the part inside the kernel is tested too.
+      - run: sudo -E env "PATH=$PATH" cargo test --locked -p nabasiem-agent --test e2e a_running_program
+  # Server and agent also have to work for those who leave the forensic module out.
+  without-forensics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang
+      - run: rustup toolchain install 1.90 --profile minimal -c clippy && rustup default 1.90
+      - run: cargo clippy --locked -p nabasiem --no-default-features --all-targets
+      - run: cargo clippy --locked -p nabasiem-agent --no-default-features --all-targets
+      - run: cargo test --locked -p nabasiem --no-default-features
+      - run: cargo test --locked -p nabasiem-agent --no-default-features
+  # One program for all distributions, from Red Hat 8 to Alpine.
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang musl-tools
+      - run: rustup toolchain install 1.90 --profile minimal -t x86_64-unknown-linux-musl && rustup default 1.90
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl
+      - name: Start both on an old and a small system
+        run: |
+          for image in almalinux:8-minimal alpine:latest; do
+            docker run --rm -v "$PWD:/q:ro" -w /q "$image" sh -c './target/x86_64-unknown-linux-musl/release/nabasiem check --config samples/demo.yml && ./target/x86_64-unknown-linux-musl/release/nabasiem-agent help'
+          done
+  windows:
+    runs-on: windows-latest
+    env:
+      # Spares the installation of NASM.
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.90 --profile minimal -c clippy; rustup default 1.90
+      - run: cargo clippy --locked -p nabasiem-agent --all-targets --features yara
+      - run: cargo test --locked -p nabasiem-agent
+      # Adds an account, a service, a task and firewall rules, and takes them away again. This
+      # machine is thrown away afterwards. The address only has to answer.
+      - run: cargo test --locked -p nabasiem-agent --lib everything_that_starts_by_itself
+        timeout-minutes: 10
+        env:
+          NABASIEM_TEST_MACHINE: 1.1.1.1:80

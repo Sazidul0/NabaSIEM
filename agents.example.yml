@@ -1,0 +1,31 @@
+# Settings that groups of agents share. Name this file in 'agent_settings' of the server.
+# It is read again when it changes, and the agents have the new settings within a minute.
+#
+# An agent takes them only when 'central.allow' is true in the settings on its machine.
+# They add to what stands there: nothing is ever switched off from here, and what people may
+# do to a machine ('respond') can only be allowed on the machine itself. An agent only reads
+# files below the folders that its own settings name in 'central.within'.
+#
+# A machine can be in several groups. Then it gets all of them together.
+groups:
+  - name: all
+    machines: ["*"]             # Names of machines. * stands for anything, ? for one letter
+    # tenant: default           # Only machines of this customer. Default: all
+    settings:
+      monitor: { programs: true, connections: true, integrity: true, inventory: true }
+
+  - name: web servers
+    machines: ["web*"]
+    settings:
+      files: [/var/log/nginx/*.log]
+      exclude: []
+      join_indented: []
+      monitor:
+        paths: [/srv/www]       # Watched for changes, in addition to what the agent watches anyway
+        ignore: [/srv/www/cache/*]
+
+  - name: windows
+    machines: ["pc-*"]
+    settings:
+      event_logs: [Security, System]
+      # journal: true           # The same for Linux

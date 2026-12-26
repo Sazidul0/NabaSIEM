@@ -1,0 +1,21 @@
+id: cloudflare
+description: Security events of Cloudflare, delivered by Logpush (firewall_events)
+match:
+  format: json
+  exists: [Action, ClientIP, RayID, Source]
+order: 70
+class_uid: 4002
+sensor: true
+logsource: { product: cloudflare, service: waf }
+time: [Datetime]
+by:
+  - field: Action
+    cases:
+      block: { set: { activity: waf_block, outcome: failure } }
+      drop: { set: { activity: waf_block, outcome: failure } }
+      managed_challenge: { set: { activity: waf_challenge } }
+      "*": { set: { activity: waf_log } }
+map:
+  src_ip: [ClientIP]
+  domain: [ClientRequestHost]
+  message: [Description, RuleID, ClientRequestPath]

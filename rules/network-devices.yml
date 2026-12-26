@@ -1,0 +1,159 @@
+title: New Administrator On A Firewall
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7001
+status: experimental
+author: NabaSIEM
+description: Attackers who get in through a gap in the firewall make themselves an account first.
+tags: [attack.persistence, attack.t1136.001]
+logsource: { product: fortigate }
+detection:
+  new:
+    cfgpath: system.admin
+    action: Add
+  condition: new
+level: high
+---
+title: Firewall Stops Recording
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7002
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.001]
+detection:
+  cisco:
+    naba.product: cisco
+    cisco_command|startswith: ['no logging', 'clear logging', 'no aaa accounting', 'no snmp-server']
+  fortigate:
+    naba.product: fortigate
+    cfgpath|startswith: log.
+    cfgattr|contains: 'status[enable->disable]'
+  condition: cisco or fortigate
+level: high
+---
+title: Settings Of A Firewall Downloaded
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7003
+status: experimental
+author: NabaSIEM
+description: They hold the passwords and keys of the whole network, only weakly protected.
+tags: [attack.collection, attack.t1602.002]
+logsource: { product: fortigate }
+detection:
+  copy:
+    msg|contains: config file has been downloaded
+  condition: copy
+level: medium
+---
+title: Packet From Inside
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f70a1
+name: packet_inside
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: firewall }
+detection:
+  inside:
+    naba.src_ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 'fc00::/7']
+    dst_port|exists: true
+  condition: inside
+level: informational
+---
+title: Port Scan From Inside
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7004
+status: experimental
+author: NabaSIEM
+description: Somebody who got into one machine looks for the next. Tell your own scanners apart with an exception.
+tags: [attack.discovery, attack.t1046]
+correlation:
+  type: value_count
+  rules: [packet_inside]
+  group-by: [naba.src_ip, naba.dst_ip]
+  timespan: 5m
+  condition: { field: dst_port, gte: 50 }
+level: medium
+---
+title: Packet From Inside To An Administration Port
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f70a2
+name: packet_admin
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: firewall }
+detection:
+  inside:
+    naba.src_ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 'fc00::/7']
+    dst_port: [22, 23, 135, 139, 445, 1433, 3389, 5900, 5985, 5986]
+  condition: inside
+level: informational
+---
+title: One Machine Tries Many Others
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7005
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.lateral-movement, attack.t1018, attack.t1021]
+correlation:
+  type: value_count
+  rules: [packet_admin]
+  group-by: [naba.src_ip, dst_port]
+  timespan: 10m
+  condition: { field: naba.dst_ip, gte: 40 }
+level: medium
+---
+title: Program Connects To Another Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f70a3
+name: connects
+status: experimental
+author: NabaSIEM
+description: Building block. Reported by the agent, so it also works where no firewall sees the traffic.
+logsource: { category: network_connection }
+detection:
+  out:
+    naba.activity: connect
+    DestinationPort|exists: true
+  itself:
+    - naba.dst_ip|cidr: [127.0.0.0/8, '::1/128']
+    # A machine also reaches itself by its own address.
+    - naba.dst_ip|fieldref: naba.src_ip
+  condition: out and not itself
+level: informational
+---
+title: Program Tries Many Ports Of A Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7006
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.t1046]
+correlation:
+  type: value_count
+  rules: [connects]
+  group-by: [naba.host, naba.dst_ip]
+  timespan: 5m
+  condition: { field: DestinationPort, gte: 50 }
+falsepositives: [Your own scanners, passive FTP]
+level: medium
+---
+title: Program Connects To An Administration Port
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f70a4
+name: connects_admin
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: network_connection }
+detection:
+  out:
+    naba.activity: connect
+    DestinationPort: [22, 23, 135, 139, 445, 1433, 3389, 5900, 5985, 5986]
+  itself:
+    naba.dst_ip|fieldref: naba.src_ip
+  condition: out and not itself
+level: informational
+---
+title: Program Tries Many Machines
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f7007
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.lateral-movement, attack.t1018, attack.t1021]
+correlation:
+  type: value_count
+  rules: [connects_admin]
+  group-by: [naba.host, DestinationPort]
+  timespan: 10m
+  condition: { field: naba.dst_ip, gte: 40 }
+falsepositives: [Management tools such as Ansible, your own scanners]
+level: medium

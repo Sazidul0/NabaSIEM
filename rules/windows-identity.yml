@@ -1,0 +1,884 @@
+title: Tickets Of Service Accounts Collected To Guess Passwords
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa201
+status: experimental
+author: NabaSIEM
+description: Anybody in the domain may ask for such a ticket. With the old cipher its password can be guessed elsewhere, in peace (Kerberoasting).
+tags: [attack.credential-access, attack.t1558.003]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4769
+    TicketEncryptionType|re: '(?i)^0x0*1[78]$'
+    Status|re: '(?i)^0x0+$'
+  machine:
+    - ServiceName|endswith: '$'
+    - ServiceName: krbtgt
+    - TargetUserName|re: '\$@'
+  condition: selection and not machine
+falsepositives: [Old programs that only know RC4]
+level: medium
+---
+title: Service Ticket Asked For
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a1
+name: win_ticket
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4769
+    Status|re: '(?i)^0x0+$'
+  machine:
+    - ServiceName|endswith: '$'
+    - ServiceName: krbtgt
+    - TargetUserName|re: '\$@'
+  condition: selection and not machine
+level: informational
+---
+title: One Person Asks For Tickets Of Many Services
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa202
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.discovery, attack.t1558.003, attack.t1087.002]
+correlation:
+  type: value_count
+  rules: [win_ticket]
+  group-by: [TargetUserName, IpAddress]
+  timespan: 5m
+  condition: { field: ServiceName, gte: 12 }
+falsepositives: [Vulnerability scanners]
+level: high
+---
+title: Sign-In Without The First Proof Of Kerberos
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa203
+status: experimental
+author: NabaSIEM
+description: For this account anybody gets an answer that lets the password be guessed elsewhere (AS-REP roasting).
+tags: [attack.credential-access, attack.t1558.004]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4768
+    PreAuthType: [0, '0']
+    Status|re: '(?i)^0x0+$'
+  machine:
+    TargetUserName|endswith: '$'
+  condition: selection and not machine
+falsepositives: [Accounts for old Unix programs]
+level: medium
+---
+title: Kerberos Ticket With An Odd Shape
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa204
+status: experimental
+author: NabaSIEM
+description: Asked for with options that Windows itself does not use, but well-known tools do.
+tags: [attack.credential-access, attack.lateral-movement, attack.t1558, attack.t1550.003]
+logsource: { product: windows, service: security }
+detection:
+  tgt:
+    EventID: 4768
+    TicketOptions: ['0x40800010', '0x50800000', '0x40800000']
+    TicketEncryptionType|re: '(?i)^0x0*(?:17|18|3|1)$'
+  des:
+    EventID: [4768, 4769]
+    TicketEncryptionType|re: '(?i)^0x0*[13]$'
+  damaged:
+    EventID: [4768, 4769, 4771]
+    Status|re: '(?i)^0x0*(?:1f|21|22|29)$'
+  machine:
+    TargetUserName|endswith: '$'
+  condition: (tgt or des or damaged) and not machine
+falsepositives: [Old programs, clocks that differ]
+level: medium
+---
+title: All Passwords Of The Domain Copied
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa205
+status: experimental
+author: NabaSIEM
+description: Only domain controllers copy the list of accounts from each other. Here an account of a person did (DCSync).
+tags: [attack.credential-access, attack.t1003.006]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4662
+    Properties|contains: ['1131f6aa-9c07-11d1-f79f-00c04fc2dcd2', '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2', '89e95b76-444d-4c62-991a-0facbeda640c', '9923a32a-3607-11d2-b9be-0000f87a36b2', 'Replicating Directory Changes']
+  machine:
+    - SubjectUserName|endswith: '$'
+    - SubjectUserName|startswith: 'MSOL_'
+    - SubjectUserSid: S-1-5-18
+  condition: selection and not machine
+falsepositives: [Software that synchronises the domain with the cloud]
+level: critical
+---
+title: Machine Pretends To Be A Domain Controller
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa206
+status: experimental
+author: NabaSIEM
+description: A name that only domain controllers have was given to another machine (DCShadow, or the tools that open a way to it).
+tags: [attack.defense-evasion, attack.credential-access, attack.t1207]
+logsource: { product: windows, service: security }
+detection:
+  account:
+    EventID: [4742, 5136]
+    ServicePrincipalNames|contains: 'GC/'
+  value:
+    EventID: 5136
+    AttributeLDAPDisplayName: servicePrincipalName
+    AttributeValue|startswith: ['GC/', 'E3514235-4B06-11D1-AB04-00C04FC2DCD2']
+  server:
+    EventID: [5137, 5141]
+    ObjectClass: server
+  itself:
+    SubjectUserName|endswith: '$'
+  condition: (account or value or server) and not itself
+falsepositives: [A new domain controller is being set up]
+level: high
+---
+title: Rights Over The Domain Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa207
+status: experimental
+author: NabaSIEM
+description: Who may do what with the domain itself, or with its administrators, was rewritten. That leaves a way back that no list of members shows.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098, attack.t1222.001]
+logsource: { product: windows, service: security }
+detection:
+  rights:
+    EventID: 5136
+    AttributeLDAPDisplayName: nTSecurityDescriptor
+  place:
+    - ObjectClass: [domainDNS, groupPolicyContainer]
+    - ObjectDN|contains: ['CN=AdminSDHolder', 'CN=Domain Admins', 'CN=Enterprise Admins', 'CN=Certificate Templates', 'CN=Public Key Services']
+  value:
+    AttributeValue|contains: ['1131f6ad-9c07-11d1-f79f-00c04fc2dcd2', '1131f6aa-9c07-11d1-f79f-00c04fc2dcd2']
+  condition: rights and (place or value)
+falsepositives: [Set-up of Exchange or of a synchronisation with the cloud]
+level: high
+---
+title: Way To Act As Somebody Else Opened In The Domain
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa208
+status: experimental
+author: NabaSIEM
+description: A key, a right to delegate or an old identity was added to an account. Whoever did it can sign in as that account, or as anybody.
+tags: [attack.persistence, attack.privilege-escalation, attack.credential-access, attack.t1556, attack.t1098, attack.t1134.005, attack.t1558]
+logsource: { product: windows, service: security }
+detection:
+  attribute:
+    EventID: 5136
+    AttributeLDAPDisplayName: [msDS-KeyCredentialLink, msDS-AllowedToActOnBehalfOfOtherIdentity, msDS-AllowedToDelegateTo, sIDHistory, altSecurityIdentities, msDS-SupersededServiceAccountState, msDS-ManagedAccountPrecededByLink, msDS-GroupMSAMembership]
+  # Windows Hello writes the first of them for the person who sets it up.
+  itself:
+    SubjectUserName|endswith: '$'
+  delegate:
+    EventID: [4738, 4742]
+    AllowedToDelegateTo|re: '\w'
+  history:
+    EventID: [4738, 4742]
+    SidHistory|re: 'S-1-'
+  added:
+    EventID: [4765, 4766]
+  flag:
+    EventID: [4738, 4742]
+    UserAccountControl|contains: ['%%2093', '%%2098', '%%2096']
+  condition: (attribute and not itself) or delegate or history or added or flag
+falsepositives: [Windows Hello for Business, accounts moved from another domain]
+level: high
+---
+title: Group Policy Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa209
+status: experimental
+author: NabaSIEM
+description: What a policy says is done by every machine under it.
+tags: [attack.privilege-escalation, attack.defense-evasion, attack.execution, attack.t1484.001]
+logsource: { product: windows, service: security }
+detection:
+  runs:
+    EventID: 5136
+    AttributeLDAPDisplayName: [gPCMachineExtensionNames, gPCUserExtensionNames, gPCFileSysPath]
+  link:
+    EventID: 5136
+    AttributeLDAPDisplayName: gPLink
+  file:
+    EventID: 5145
+    ShareName|endswith: '\SYSVOL'
+    RelativeTargetName|re: '(?i)(?:scheduledtasks\.xml|scripts\.ini|psscripts\.ini|gpttmpl\.inf|services\.xml|groups\.xml|registry\.pol|\.(?:ps1|bat|cmd|vbs|exe|dll|msi))$'
+    AccessList|contains: ['%%4417', '%%4418']
+  condition: runs or link or file
+falsepositives: [Administrators]
+level: medium
+---
+title: Password Of A Domain Controller Machine Reset From Outside
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa210
+status: experimental
+author: NabaSIEM
+description: Zerologon and its relatives set the password of the machine to nothing, or the emergency password was changed.
+tags: [attack.credential-access, attack.privilege-escalation, attack.persistence, attack.t1068, attack.t1098, attack.t1210]
+logsource: { product: windows }
+detection:
+  zero:
+    Channel: Security
+    EventID: 4742
+    SubjectUserName: ['ANONYMOUS LOGON', 'ANONYMOUS']
+    PasswordLastSet|re: '\d'
+  netlogon:
+    Channel: System
+    EventID: [5805, 5723]
+    naba.message|contains: [kali, mimikatz, impacket]
+  weak:
+    Channel: System
+    EventID: [5827, 5828, 5829]
+  emergency:
+    Channel: Security
+    EventID: 4794
+  condition: zero or netlogon or weak or emergency
+falsepositives: [Administrators who set the emergency password]
+level: high
+---
+title: Name Of A Computer Changed Into That Of A Domain Controller
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa211
+status: experimental
+author: NabaSIEM
+description: Names of computers end with a dollar sign. One without it can get a ticket that belongs to a domain controller.
+tags: [attack.privilege-escalation, attack.t1078.002, attack.t1068]
+logsource: { product: windows, service: security }
+detection:
+  changed:
+    EventID: 4781
+    OldTargetUserName|endswith: '$'
+  still:
+    NewTargetUserName|endswith: '$'
+  made:
+    EventID: 4741
+    SamAccountName|re: '[^$]$'
+  hidden:
+    EventID: 4720
+    TargetUserName|endswith: '$'
+  homegroup:
+    TargetUserName: 'HomeGroupUser$'
+  hidden_new:
+    EventID: 4781
+    NewTargetUserName|endswith: '$'
+    OldTargetUserName|re: '[^$]$'
+  condition: (changed and not still) or made or (hidden and not homegroup) or hidden_new
+level: high
+---
+title: Sign-In With A Stolen Hash Or Ticket
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa212
+status: experimental
+author: NabaSIEM
+description: The marks that tools for this leave in the record of a sign-in.
+tags: [attack.lateral-movement, attack.defense-evasion, attack.privilege-escalation, attack.t1550.002, attack.t1550.003, attack.t1134.001]
+logsource: { product: windows, service: security }
+detection:
+  # New sign-in data for the network only, made in memory.
+  hash:
+    EventID: 4624
+    LogonType: [9, '9']
+    LogonProcessName|startswith: seclogo
+    AuthenticationPackageName: Negotiate
+  # A ticket for this machine itself, over the network and as administrator.
+  relay:
+    EventID: 4624
+    LogonType: [3, '3']
+    AuthenticationPackageName: Kerberos
+    IpAddress|startswith: ['127.', '::1']
+    TargetUserSid|endswith: '-500'
+  key:
+    EventID: 4624
+    LogonProcessName|contains: ['mimikatz', 'UJFWoIbT']
+  condition: hash or relay or key
+falsepositives: [Administrators with "runas /netonly"]
+level: high
+---
+title: Machine Forced To Sign In Elsewhere
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa213
+status: experimental
+author: NabaSIEM
+description: Somebody without a name spoke to a part of Windows that makes the machine prove who it is, and can hand that proof on.
+tags: [attack.credential-access, attack.lateral-movement, attack.t1187, attack.t1557.001]
+logsource: { product: windows, service: security }
+detection:
+  pipe:
+    EventID: 5145
+    ShareName|endswith: 'IPC$'
+    RelativeTargetName: [efsrpc, netdfs, FssagentRpc]
+  spool:
+    EventID: 5145
+    ShareName|endswith: 'IPC$'
+    RelativeTargetName: [lsarpc, spoolss, eventlog]
+    SubjectUserName: ['ANONYMOUS LOGON', Guest]
+  condition: pipe or spool
+falsepositives: [Management of encrypted files and of distributed folders]
+level: medium
+---
+title: Service Or Task Placed On This Machine Over The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa214
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.execution, attack.t1021.002, attack.t1569.002, attack.t1053.005]
+logsource: { product: windows, service: security }
+detection:
+  pipe:
+    EventID: 5145
+    ShareName|endswith: 'IPC$'
+    RelativeTargetName: [svcctl, atsvc, ITaskSchedulerService, winreg]
+    AccessList|contains: '%%4417'
+  tool:
+    EventID: 5145
+    RelativeTargetName|re: '(?i)(?:psexesvc|paexec|remcom|csexec|-(?:stdin|stdout|stderr)$|^__\d{10}|\\__output$|execute\.bat$|\\temp\\\w{8}\.tmp$)'
+  machine:
+    SubjectUserName|endswith: '$'
+  condition: (pipe or tool) and not machine
+falsepositives: [Administrators, and software that manages machines]
+level: medium
+---
+title: Program Copied To An Administrator Share
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa215
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.t1021.002, attack.t1570]
+logsource: { product: windows, service: security }
+detection:
+  share:
+    EventID: 5145
+    ShareName|re: '(?i)\\(?:ADMIN|[A-Z])\$$'
+    AccessList|contains: ['%%4417', '%%4418']
+  what:
+    RelativeTargetName|re: '(?i)\.(?:exe|dll|sys|ps1|bat|cmd|vbs|js|hta|msi|scr|lnk)$|start menu\\programs\\startup\\'
+  machine:
+    SubjectUserName|endswith: '$'
+  condition: share and what and not machine
+falsepositives: [Administrators, and software that installs programs]
+level: high
+---
+title: Secrets Of Windows Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa216
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1003.002, attack.t1003.004, attack.t1003.003, attack.t1552.006, attack.t1555.004]
+logsource: { product: windows }
+detection:
+  file:
+    EventID: 5145
+    RelativeTargetName|re: '(?i)(?:\\config\\(?:sam|security|system)(?:\.\w+)?|ntds\.dit|\\microsoft\\(?:protect|credentials|vault)\\.+|lsass\w*\.dmp|\\groups\.xml|\\login data|\\key[34]\.db|\.kdbx|\.ppk|\.pem|unattend\.xml|\\temp\\\w{8}\.tmp)$'
+  # The key that protects the saved passwords of everybody in the domain.
+  backup:
+    EventID: 4662
+    ObjectName|contains: BCKUPKEY
+  registry:
+    EventID: [4656, 4663]
+    ObjectName|re: '(?i)\\(?:control\\lsa\\(?:jd|skew1|gbg|data)|security\\policy\\secrets|sam\\sam\\domains\\account\\users\\)'
+  memory:
+    EventID: [4656, 4663]
+    ObjectName|endswith: '\lsass.exe'
+    AccessList|contains: ['%%4484', '%%4416']
+  memory_usual:
+    ProcessName|contains: [':\Windows\System32\svchost.exe', ':\Windows\System32\services.exe', ':\Windows\System32\wininit.exe', ':\Windows\System32\csrss.exe', ':\Windows\System32\lsass.exe', ':\Windows\System32\wbem\', ':\Windows\System32\MRT.exe', ':\Windows\System32\taskhostw.exe', ':\Windows\System32\msiexec.exe', ':\Windows\System32\werfault', ':\Windows\Sysmon', ':\Program Files', ':\ProgramData\Microsoft\Windows Defender\', ':\Windows\SysWOW64\wbem\']
+  machine:
+    SubjectUserName|endswith: '$'
+  # Somebody ended it without a sound to get a copy.
+  ended:
+    Channel: Application
+    EventID: 3001
+    param1|endswith: '\lsass.exe'
+  condition: ((file or registry) and not machine) or backup or (memory and not memory_usual) or ended
+falsepositives: [Backup software]
+level: high
+---
+title: List Of All Passwords Opened As A Database
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa217
+status: experimental
+author: NabaSIEM
+description: A copy of ntds.dit was made or opened outside of its folder.
+tags: [attack.credential-access, attack.t1003.003]
+logsource: { product: windows, service: application }
+detection:
+  selection:
+    Provider_Name: ESENT
+    EventID: [216, 325, 326, 327]
+    Data|contains: 'ntds.dit'
+  usual:
+    Data|re: '(?i)^[a-z]:\\Windows\\NTDS\\ntds\.dit'
+  condition: selection and not usual
+falsepositives: [Backup software]
+level: high
+---
+title: Groups And Accounts Of A Machine Listed Over The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa218
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.t1069, attack.t1087]
+logsource: { product: windows, service: security }
+detection:
+  # The caller sits on another machine when no program of this one asks.
+  members:
+    EventID: 4799
+    CallerProcessId: ['0x0', 0, '0']
+    TargetSid: [S-1-5-32-544, S-1-5-32-555, S-1-5-32-580]
+  objects:
+    EventID: 4661
+    ObjectType: [SAM_GROUP, SAM_USER, SAM_DOMAIN]
+    ObjectName|endswith: ['-512', '-519', '-500', '-502', '-518', '-544']
+  machine:
+    SubjectUserName|endswith: '$'
+  condition: (objects or members) and not machine
+falsepositives: [Administrators]
+level: medium
+---
+title: Program Asked Which Groups A Person Is In
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a2
+name: win_lists
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: [4798, 4799]
+  usual:
+    - CallerProcessName|contains: [':\Windows\System32\svchost.exe', ':\Windows\System32\services.exe', ':\Windows\System32\VSSVC.exe', ':\Program Files', ':\Windows\System32\SearchIndexer.exe', ':\Windows\explorer.exe', ':\Windows\System32\taskhostw.exe', ':\Windows\System32\LogonUI.exe', ':\Windows\System32\mmc.exe', ':\Windows\System32\msiexec.exe', ':\Windows\System32\dllhost.exe', ':\Windows\ImmersiveControlPanel\', ':\Windows\System32\wbem\WmiPrvSE.exe', ':\Windows\System32\CompatTelRunner.exe']
+    - CallerProcessName: '-'
+  condition: selection and not usual
+level: informational
+---
+title: Program Goes Through All Groups Of A Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa219
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.t1069.001, attack.t1087.001]
+correlation:
+  type: value_count
+  rules: [win_lists]
+  group-by: [naba.host, CallerProcessName]
+  timespan: 5m
+  condition: { field: TargetUserName, gte: 5 }
+falsepositives: [Software that takes stock]
+level: medium
+---
+title: Network Share Opened On A Windows Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a3
+name: win_shares
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: [5140, 5145]
+    IpAddress|re: '\d'
+  itself:
+    IpAddress|startswith: ['127.', '::1', 'fe80']
+  condition: selection and not itself
+level: informational
+---
+title: One Machine Opens Shares On Many Others
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa220
+status: experimental
+author: NabaSIEM
+description: The way malware spreads by itself, and the way people look for files worth taking.
+tags: [attack.discovery, attack.lateral-movement, attack.t1135, attack.t1021.002]
+correlation:
+  type: value_count
+  rules: [win_shares]
+  group-by: [IpAddress]
+  timespan: 10m
+  condition: { field: naba.host, gte: 10 }
+falsepositives: [Backup, stock-taking and update servers]
+level: high
+---
+title: Windows Account Created
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a4
+name: win_account_made
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection: { EventID: 4720 }
+  # Windows makes this one while it is set up, and takes it away again.
+  setup: { TargetUserName: defaultuser0 }
+  condition: selection and not setup
+level: informational
+---
+title: Windows Account Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a5
+name: win_account_gone
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection: { EventID: 4726 }
+  condition: selection
+level: informational
+---
+title: Windows Account Lived Only For A Short Time
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa221
+status: experimental
+author: NabaSIEM
+description: Made and deleted within a few hours, as somebody does who wants to leave nothing behind.
+tags: [attack.persistence, attack.defense-evasion, attack.t1136, attack.t1070.009]
+correlation:
+  type: temporal_ordered
+  rules: [win_account_made, win_account_gone]
+  group-by: [TargetSid]
+  timespan: 4h
+falsepositives: [Tests of administrators]
+level: high
+---
+title: Scheduled Task Of Windows Made
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a6
+name: win_task_made
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection: { EventID: 4698 }
+  condition: selection
+level: informational
+---
+title: Scheduled Task Of Windows Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a7
+name: win_task_gone
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection: { EventID: 4699 }
+  condition: selection
+level: informational
+---
+title: Scheduled Task Lived Only For Moments
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa222
+status: experimental
+author: NabaSIEM
+description: Tools that run one command on another machine make a task, start it and take it away again.
+tags: [attack.execution, attack.lateral-movement, attack.t1053.005]
+correlation:
+  type: temporal_ordered
+  rules: [win_task_made, win_task_gone]
+  group-by: [naba.host, TaskName]
+  timespan: 2m
+falsepositives: [Installers]
+level: medium
+---
+title: Scheduled Task Of Windows Runs A Script Or Hides
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa223
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.execution, attack.t1053.005]
+logsource: { product: windows, service: security }
+detection:
+  event:
+    EventID: [4698, 4702]
+  what:
+    - TaskContent|re: &task '(?i)<command>[^<]*(?:powershell|pwsh|mshta|wscript|cscript|rundll32|regsvr32|bitsadmin|certutil|cmd(?:\.exe)?|\\temp\\|\\users\\public\\|\\perflogs\\|\\programdata\\[^\\<]+\.\w{3})[^<]*</command>'
+    - TaskContentNew|re: *task
+  # What Windows and Office bring with them.
+  usual:
+    TaskName|startswith: ['\Microsoft\Windows\', '\Microsoft\Office\', '\Microsoft\VisualStudio\']
+  condition: event and what and not usual
+falsepositives: [Installers, and scripts of administrators]
+level: medium
+---
+title: Remote Desktop Opened From The Internet
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa224
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.lateral-movement, attack.t1133, attack.t1021.001]
+logsource: { product: windows }
+detection:
+  logon:
+    Channel: Security
+    EventID: 4624
+    LogonType: [10, '10', 3, '3']
+    LogonProcessName|re: '(?i)user32|ntlmssp|kerberos'
+  session:
+    Channel: Microsoft-Windows-TerminalServices-LocalSessionManager/Operational
+    EventID: [21, 25]
+  address:
+    naba.src_ip|re: '^[0-9a-fA-F.:]+$'
+  private:
+    naba.src_ip|cidr: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '0.0.0.0/8', '::/127', 'fe80::/10', 'fc00::/7']
+  condition: (logon or session) and address and not private
+level: high
+---
+title: Microsoft SQL Server Lets Commands Of Windows Run
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa225
+status: experimental
+author: NabaSIEM
+description: A setting or a call that turns a way into the database into a way into the machine.
+tags: [attack.execution, attack.persistence, attack.t1505.001, attack.t1059]
+logsource: { product: windows, service: application }
+detection:
+  provider:
+    Provider_Name|contains: MSSQL
+  setting:
+    EventID: 15457
+    Data|re: '(?i)xp_cmdshell|ole automation procedures|clr enabled|external scripts enabled|ad hoc distributed queries'
+  blocked:
+    EventID: 15281
+  audit:
+    EventID: 33205
+    Data|re: '(?i)xp_cmdshell|sp_oacreate|xp_dirtree|xp_regwrite|sp_start_job|alter\s+server\s+role\s+\[?sysadmin|sp_addsrvrolemember'
+  condition: provider and (setting or blocked or audit)
+falsepositives: [Set-up of the database]
+level: high
+---
+title: Certificate Asked For In The Name Of Somebody Else
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa226
+status: experimental
+author: NabaSIEM
+description: With it the owner can sign in as that person for years, also after the password was changed.
+tags: [attack.credential-access, attack.privilege-escalation, attack.t1649]
+logsource: { product: windows, service: security }
+detection:
+  issued:
+    EventID: [4886, 4887]
+    Attributes|contains: 'SAN:'
+  template:
+    EventID: [4899, 4900]
+    NewTemplateContent|re: '(?i)CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT|1\.3\.6\.1\.5\.5\.7\.3\.2|2\.5\.29\.37\.0'
+  service:
+    EventID: 4882
+  condition: issued or template or service
+falsepositives: [Administrators of certificates]
+level: high
+---
+title: Windows Service With A Command Of An Attack Tool
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa227
+status: experimental
+author: NabaSIEM
+description: Tools for moving from machine to machine make a service that starts a shell, or give it a name made of random letters.
+tags: [attack.lateral-movement, attack.execution, attack.persistence, attack.privilege-escalation, attack.t1569.002, attack.t1543.003, attack.t1021.002]
+logsource: { product: windows }
+detection:
+  made:
+    Channel: [System, Security]
+    EventID: [7045, 4697]
+  # The first is the name in the System log, the second the one in the Security log.
+  what:
+    - ImagePath|re: &service '(?i)comspec|\bcmd(?:\.exe)?[\x22\x27]?\s*/|powershell|pwsh|mshta|rundll32\S*\s.*,|\\pipe\\|\\\\127\.0\.0\.1\\|admin\$|-(?:enc|nop|w\s+hidden)\b|\\(?:temp|users\\public|perflogs)\\|^(?:%systemroot%|c:\\windows)\\[a-z]{8}\.exe$|rubeus|mimidrv|krbrelay|\\kprocesshacker'
+    - ServiceFileName|re: *service
+  name:
+    - ServiceName|re: '(?i)^(?:PSEXESVC\w*|PAExec\S*|RemComSvc|csexecsvc|BTOBTO|KrbSCM|mimidrv|mimikatz\w*|wceservice|gsecdump|winexesvc|smbexec|cobaltstrike)$'
+  condition: made and (what or name)
+falsepositives: [Administrators with psexec]
+level: high
+---
+title: Privilege Of The Whole System Taken By A Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa228
+status: experimental
+author: NabaSIEM
+description: A right that only parts of Windows need was switched on by a program of a user.
+tags: [attack.privilege-escalation, attack.t1134]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4703
+    EnabledPrivilegeList|contains: [SeDebugPrivilege, SeTcbPrivilege, SeLoadDriverPrivilege, SeCreateTokenPrivilege]
+  # In a folder where anybody may write.
+  place:
+    ProcessName|contains: ['\Users\', '\Temp\', '\ProgramData\', '\PerfLogs\']
+  defender:
+    ProcessName|contains: '\Microsoft\Windows Defender\'
+  # Given as a list of rights, that tools ask for all at once.
+  driver:
+    EventID: 4673
+    PrivilegeList|contains: [SeLoadDriverPrivilege, SeTcbPrivilege]
+    ProcessName|contains: ['\Users\', '\Temp\', '\PerfLogs\', '\powershell.exe', '\cmd.exe']
+  condition: (selection and place and not defender) or driver
+falsepositives: [Installers and debuggers]
+level: medium
+---
+title: Log Of The Windows Firewall Tells Of An Opened Door
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa229
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.004]
+logsource: { product: windows, service: firewall-as }
+detection:
+  script:
+    EventID: [2004, 2071, 2097]
+    Action: [3, '3']
+    ModifyingApplication|endswith: ['\WmiPrvSE.exe', '\powershell.exe', '\pwsh.exe', '\cscript.exe', '\wscript.exe', '\rundll32.exe', '\mshta.exe']
+  added:
+    EventID: [2004, 2071, 2097]
+    Action: [3, '3']
+    ApplicationPath|contains: ['\Users\Public\', '\Temp\', '\PerfLogs\', '\ProgramData\', '\powershell.exe', '\cmd.exe', '\rundll32.exe', '\mshta.exe']
+  defender:
+    ApplicationPath|contains: '\Microsoft\Windows Defender\'
+  gone:
+    EventID: [2033, 2059]
+  condition: script or (added and not defender) or gone
+falsepositives: [Installers]
+level: medium
+---
+title: Log Of Windows Tells Of An Attack On Its Own Parts
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa230
+status: experimental
+author: NabaSIEM
+description: Windows knows this attack and names it itself.
+tags: [attack.privilege-escalation, attack.initial-access, attack.t1068, attack.t1203]
+logsource: { product: windows }
+detection:
+  known:
+    Channel: Application
+    Provider_Name: ['Microsoft-Windows-Audit-CVE', 'Audit-CVE']
+  print:
+    Channel: Microsoft-Windows-PrintService/Admin
+    EventID: 808
+    ErrorCode: ['0x45A', '0x7e', '0x45a']
+  print_file:
+    Channel: Microsoft-Windows-PrintService/Operational
+    EventID: 316
+    Param4|contains: ['UNIDRV.DLL, kernelbase.dll', 'mimispool', 'mimilib']
+  kdc:
+    Channel: System
+    EventID: [35, 36, 37, 38, 39, 41]
+    Provider_Name: Microsoft-Windows-Kerberos-Key-Distribution-Center
+  condition: known or print or print_file or kdc
+level: high
+---
+title: Background Transfer Of Windows Fetches A Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa231
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.persistence, attack.t1197, attack.t1105]
+logsource: { product: windows, service: bits-client }
+detection:
+  program:
+    EventID: [3, 59, 60, 16403]
+    url|re: '(?i)^[a-z]:\\|https?://(?:\d{1,3}(?:\.\d{1,3}){3}|[^/]*(?:pastebin|uguu\.se|githubusercontent|discordapp|transfer\.sh|anonfiles|ngrok|duckdns|mega\.nz|file\.io|trycloudflare|workers\.dev)\S*)[/:]'
+  local:
+    RemoteName|re: '(?i)^(?:file:|\\\\)|\.(?:ps1|hta|vbs|bat)$'
+  who:
+    EventID: 3
+    processPath|endswith: ['\bitsadmin.exe', '\desktopimgdownldr.exe', '\powershell.exe', '\cmd.exe', '\rundll32.exe', '\regsvr32.exe', '\mshta.exe', '\wscript.exe', '\cscript.exe']
+  # Windows shares its updates between neighbours.
+  usual:
+    url|re: '(?i)^https?://(?:127\.0\.0\.1|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|[\w.]+\.(?:microsoft|windowsupdate|google|gvt1|mozilla)\.(?:com|net))'
+  condition: (program or local or who) and not usual
+level: medium
+---
+title: Program Signs In With The Password Of Somebody Else
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa232
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.privilege-escalation, attack.t1078, attack.t1134.003]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4648
+    ProcessName|contains: ['\Users\', '\Temp\', '\ProgramData\', '\PerfLogs\', '\powershell.exe', '\pwsh.exe', '\cmd.exe', '\wscript.exe', '\cscript.exe', '\rundll32.exe', '\mshta.exe']
+  own:
+    SubjectUserSid: S-1-5-18
+  condition: selection and not own
+falsepositives: [Programs that a person installed for themselves]
+level: medium
+---
+title: Program Tricks Windows Into Signing In To It
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa233
+status: experimental
+author: NabaSIEM
+description: Someone opens, from this machine to itself, a pipe that Windows does not know. That is how programs borrow the rights of others.
+tags: [attack.privilege-escalation, attack.t1134.001, attack.t1068]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 5145
+    ShareName|endswith: 'IPC$'
+    IpAddress|startswith: ['127.', '::1', 'fe80:']
+  usual:
+    RelativeTargetName: [srvsvc, wkssvc, lsarpc, lsass, samr, netlogon, svcctl, winreg, spoolss, eventlog, epmapper, atsvc, browser, protected_storage, ntsvcs, MsFteWds, trkwks, initshutdown, efsrpc, netdfs, W32TIME_ALT, InitShutdown, wmi, 'sql\query', '']
+  condition: selection and not usual
+falsepositives: [Database programs that speak to themselves in this way]
+level: medium
+---
+title: Protection Task Or Service Of Windows Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa234
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.impact, attack.t1562.001, attack.t1489, attack.t1490]
+logsource: { product: windows }
+detection:
+  task:
+    naba.activity: [disable_task, delete_task]
+    TaskName|contains: ['\Windows Defender\', '\SystemRestore\', '\BitLocker\', '\ExploitGuard\', '\WindowsBackup\', '\WindowsUpdate\', '\UpdateOrchestrator\', nabasiem, Sysmon]
+  disabled:
+    Channel: Security
+    EventID: 4701
+    TaskName|contains: ['\Windows Defender\', '\SystemRestore\', '\BitLocker\', '\ExploitGuard\', '\WindowsBackup\']
+  service:
+    Channel: System
+    EventID: 7040
+    param4: [WinDefend, Sense, WdNisSvc, wscsvc, mpssvc, EventLog, Sysmon, Sysmon64, SecurityHealthService, VSS, wuauserv]
+  service_off:
+    param3|re: '(?i)disabled|deaktiviert|désactivé|deshabilitado|disabilitato|desativado|uitgeschakeld|отключен'
+  # Windows renews its own tasks with every update.
+  usual:
+    UserName|contains: ['\SYSTEM', 'S-1-5-18']
+    naba.activity: delete_task
+  condition: (task or disabled or (service and service_off)) and not usual
+falsepositives: [Another product for protection is being installed]
+level: medium
+---
+title: Part Of Windows That Sees All Connections Added
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa235
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.collection, attack.t1547, attack.t1040]
+logsource: { product: windows }
+detection:
+  selection:
+    Channel: 'Microsoft-Windows-Winsock-WS2HELP/Operational'
+    EventID: 1
+  condition: selection
+falsepositives: [Programs for VPN and proxies]
+level: low
+---
+title: Remote Shell Of Windows Opened On This Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa236
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.t1021.006]
+logsource: { product: windows, service: winrm }
+detection:
+  selection:
+    naba.activity: remote_shell
+  condition: selection
+falsepositives: [Administrators, and software that manages machines]
+level: low
+---
+title: Password Check Failed On A Domain Controller
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa2a8
+name: win_check_failed
+status: experimental
+author: NabaSIEM
+description: Building block. Tells of machines that have no agent, too.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    naba.outcome: failure
+    naba.activity: [check_password, ticket]
+  machine:
+    TargetUserName|endswith: '$'
+  condition: selection and not machine
+level: informational
+---
+title: Many Accounts Tried At A Domain Controller
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa237
+status: experimental
+author: NabaSIEM
+description: One password for many accounts, or a search for names that exist. The machine that is being knocked at may have no agent.
+tags: [attack.credential-access, attack.discovery, attack.t1110.003, attack.t1087.002]
+correlation:
+  type: value_count
+  rules: [win_check_failed]
+  group-by: [naba.host]
+  timespan: 5m
+  condition: { field: TargetUserName, gte: 20 }
+falsepositives: [A mail server or a VPN that hands on the mistakes of everybody]
+level: high

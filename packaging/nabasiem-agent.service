@@ -1,0 +1,74 @@
+# 'nabasiem-agent install' writes this file, fitted to the systemd of the machine.
+# By hand, for systemd 247 or newer:
+#   sudo install -m 755 nabasiem-agent /usr/local/bin/
+#   sudo install -d /etc/nabasiem-agent
+#   sudo install -m 600 token.txt /etc/nabasiem-agent/token
+#   sudo cp agent.example.yml /etc/nabasiem-agent/agent.yml      (then edit it:
+#       token_file: /run/credentials/nabasiem-agent.service/token)
+#   sudo cp packaging/nabasiem-agent.service /etc/systemd/system/
+#   sudo systemctl enable --now nabasiem-agent
+[Unit]
+Description=NabaSIEM agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/nabasiem-agent run --config /etc/nabasiem-agent/agent.yml
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+LoadCredential=token:/etc/nabasiem-agent/token
+
+# Runs as a throwaway account, not as root. It gets four rights and no others:
+#   CAP_BPF, CAP_PERFMON     load the part that listens inside the kernel
+#   CAP_SYS_PTRACE           see which program owns a process or a connection
+#   CAP_DAC_READ_SEARCH      read (never write) files that belong to others
+# Together they let the agent read everything on this machine, so protect its
+# program file and settings like those of root.
+#
+# To collect only logs, leave out 'monitor' in the settings and remove these four
+# from both lines. Also set PrivateUsers=yes, ProtectHome=yes and ProtectProc=invisible.
+DynamicUser=yes
+SupplementaryGroups=adm systemd-journal
+AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+PrivateUsers=no
+ProtectHome=read-only
+ProtectProc=default
+# Needed for the kernel part before Linux 5.11.
+LimitMEMLOCK=infinity
+
+StateDirectory=nabasiem-agent
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# After the line above, which would take the first one away again.
+SystemCallFilter=bpf perf_event_open
+SystemCallErrorNumber=EPERM
+
+LimitNOFILE=4096
+LimitCORE=0
+MemoryMax=512M
+CPUQuota=50%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

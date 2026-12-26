@@ -1,0 +1,21 @@
+id: haproxy
+description: HAProxy with 'option httplog', over syslog
+match:
+  format: syslog
+  equals: { app: [haproxy] }
+class_uid: 4002
+logsource: { category: webserver }
+extract:
+  - field: message
+    pattern: '^(?P<web_ip>[0-9a-fA-F.:]+):\d+ \[[^\]]+\] (?P<front>\S+) (?P<back>\S+) \S+ (?P<web_status>\d{3}|-1) \S+ \S+ \S+ \S+ \S+ \S+ (?:\{[^}]*\} )*"(?P<web_method>[A-Z]+) (?P<web_uri>(?P<web_stem>[^ ?"]*)(?:\?(?P<web_query>[^ "]*))?)'
+alias:
+  c-ip: [web_ip]
+  cs-method: [web_method]
+  cs-uri: [web_uri]
+  cs-uri-stem: [web_stem]
+  cs-uri-query: [web_query]
+  sc-status: [web_status]
+map:
+  host: [host]
+  src_ip: [web_ip]
+  message: [message]

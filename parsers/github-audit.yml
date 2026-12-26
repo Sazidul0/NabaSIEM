@@ -1,0 +1,14 @@
+id: github-audit
+description: The audit log of a GitHub organization or enterprise
+match:
+  format: json
+  exists: [action, actor, _document_id]
+class_uid: 6003
+sensor: true
+logsource: { product: github, service: audit }
+time: ["@timestamp", created_at]
+map:
+  activity: [action]
+  user: [actor]
+  src_ip: [actor_ip]
+  message: [repo, org, business]

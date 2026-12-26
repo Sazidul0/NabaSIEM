@@ -1,0 +1,34 @@
+id: watchguard
+description: WatchGuard Firebox over syslog. For LEEF the general parser does
+match:
+  pattern: { message: '\bmsg_id="[0-9A-F]{4}-[0-9A-F]{4}" ' }
+order: 85
+class_uid: 4001
+sensor: true
+logsource: { product: watchguard, category: firewall }
+extract:
+  - field: message
+    pattern: 'msg_id="(?P<wg_id>[^"]+)" Authentication of (?P<wg_kind>.+?) user \[(?P<wg_user>[^\]]*)\] from (?P<from_ip>[0-9A-Fa-f.:]+) was rejected'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: 'msg_id="(?P<wg_id>[^"]+)" Authentication of (?P<wg_kind>.+?) user \[(?P<wg_user>[^\]]*)\] from (?P<from_ip>[0-9A-Fa-f.:]+) was accepted'
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'msg_id="(?P<wg_id>[^"]+)" (?:WebUI|Management|SSH|CLI)\S* [Uu]ser (?P<wg_user>\S+) from (?P<from_ip>[0-9A-Fa-f.:]+) log ?in attempt was rejected'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  # From one zone to another, then length, protocol, two numbers, and who wanted what.
+  - field: message
+    pattern: 'msg_id="(?P<wg_id>[^"]+)" Deny (?P<wg_from>\S+) (?P<wg_to>\S+) \d+ \w+ \d+ \d+ (?P<from_ip>[0-9A-Fa-f.:]+) (?P<to_ip>[0-9A-Fa-f.:]+)(?: (?P<src_port>\d+) (?P<dst_port>\d+))?'
+    set: { activity: deny }
+  - field: message
+    pattern: 'msg_id="(?P<wg_id>[^"]+)" Allow (?P<wg_from>\S+) (?P<wg_to>\S+) \d+ \w+ \d+ \d+ (?P<from_ip>[0-9A-Fa-f.:]+) (?P<to_ip>[0-9A-Fa-f.:]+)(?: (?P<src_port>\d+) (?P<dst_port>\d+))?'
+    set: { activity: allow }
+map:
+  host: [host]
+  user: [wg_user]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  message: [message]

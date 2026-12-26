@@ -1,0 +1,128 @@
+title: Login Failure
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a01
+name: login_failure
+status: experimental
+author: NabaSIEM
+description: Building block. Any system that tells who failed to sign in from where.
+detection:
+  selection:
+    naba.activity: logon
+    naba.outcome: failure
+  unknown:
+    naba.src_ip: null
+  condition: selection and not unknown
+level: informational
+---
+title: Login Success
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a02
+name: login_success
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  selection:
+    naba.activity: logon
+    naba.outcome: success
+  unknown:
+    naba.src_ip: null
+  condition: selection and not unknown
+level: informational
+---
+title: Password Guessing From One Address
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a03
+name: guessing
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1110]
+correlation:
+  type: event_count
+  rules: [login_failure]
+  group-by: [naba.src_ip, naba.host, naba.source]   # The journal and the audit log both tell of the same try
+  timespan: 5m
+  condition: { gte: 8 }
+level: medium
+---
+title: Password Guessing Seen
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a05
+name: guessing_seen
+status: experimental
+author: NabaSIEM
+description: Building block. Alerts come back as events, with the rule ID in naba.alert.
+logsource: { product: nabasiem, service: alert }
+detection:
+  selection:
+    naba.alert: [5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a03, 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a06, 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a07, 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a09]
+  condition: selection
+level: informational
+---
+title: Login Succeeded After Password Guessing
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a04
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.initial-access, attack.t1110, attack.t1078]
+correlation:
+  type: temporal_ordered
+  rules: [guessing_seen, login_success]
+  group-by: [naba.src_ip, naba.host]
+  timespan: 30m
+level: high
+---
+title: Slow Password Guessing From One Address
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a06
+name: guessing_slow
+status: experimental
+author: NabaSIEM
+description: Few tries at a time, so that nobody notices.
+tags: [attack.credential-access, attack.t1110]
+correlation:
+  type: event_count
+  rules: [login_failure]
+  group-by: [naba.src_ip, naba.host, naba.source]   # The journal and the audit log both tell of the same try
+  timespan: 12h
+  condition: { gte: 40 }
+level: medium
+---
+title: One Address Tries Many Machines
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a07
+name: guessing_wide
+status: experimental
+author: NabaSIEM
+description: A few tries on each machine stay below every limit that looks at one machine alone.
+tags: [attack.credential-access, attack.t1110.003]
+correlation:
+  type: value_count
+  rules: [login_failure]
+  group-by: [naba.src_ip]
+  timespan: 1h
+  condition: { field: naba.host, gte: 5 }
+level: medium
+---
+title: Many Addresses Try One Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a08
+name: guessing_shared
+status: experimental
+author: NabaSIEM
+description: The usual background noise of the internet for names such as root. For the name of a real person it is a targeted attack.
+tags: [attack.credential-access, attack.t1110]
+correlation:
+  type: value_count
+  rules: [login_failure]
+  group-by: [naba.user, naba.host]
+  timespan: 1h
+  condition: { field: naba.src_ip, gte: 10 }
+level: low
+---
+title: One Address Tries Many Accounts
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a09
+name: guessing_accounts
+status: experimental
+author: NabaSIEM
+description: One or two common passwords for everybody. No account is locked, and no single account looks odd.
+tags: [attack.credential-access, attack.t1110.003]
+correlation:
+  type: value_count
+  rules: [login_failure]
+  group-by: [naba.src_ip]
+  timespan: 1h
+  condition: { field: naba.user, gte: 15 }
+level: medium

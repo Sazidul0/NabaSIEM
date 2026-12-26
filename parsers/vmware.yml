@@ -1,0 +1,26 @@
+id: vmware
+description: Sign-ins on VMware ESXi and vCenter over syslog
+match:
+  format: syslog
+  pattern: { message: '(?:Rejected|Accepted) password for user \S+ from |(?:Cannot login|User) \S+@[0-9a-fA-F.:]+(?: logged in)?' }
+order: 130
+class_uid: 3002
+logsource: { product: vmware, service: hostd }
+extract:
+  - field: message
+    pattern: 'Rejected password for user (?P<vm_user>\S+) from (?P<vm_ip>[0-9a-fA-F.:]+)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: 'Accepted password for user (?P<vm_user>\S+) from (?P<vm_ip>[0-9a-fA-F.:]+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'Cannot login (?P<vm_user>\S+)@(?P<vm_ip>[0-9a-fA-F.:]+)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '\bUser (?P<vm_user>\S+)@(?P<vm_ip>[0-9a-fA-F.:]+) logged in'
+    set: { activity: logon, outcome: success }
+map:
+  host: [host]
+  user: [vm_user]
+  src_ip: [vm_ip]
+  message: [message]

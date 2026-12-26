@@ -1,0 +1,38 @@
+id: zeek
+description: Logs of Zeek (once called Bro) as JSON. The names of its fields stay, so public Sigma rules for Zeek apply
+match:
+  format: json
+  exists: [ts]
+  any: [uid, note]
+  pattern: { ts: '^\d{9,}(\.\d+)?$|^\d{4}-\d\d-\d\dT' }
+order: 70
+class_uid: 4001
+sensor: true
+logsource: { product: zeek }
+time: [ts]
+# Each log is known by a field that only it has.
+by:
+  - { field: conn_state, cases: { "*": { service: conn, set: { activity: flow } } } }
+  - { field: qtype_name, cases: { "*": { class_uid: 4003, service: dns, category: dns, set: { activity: dns } } } }
+  - { field: uri, cases: { "*": { class_uid: 4002, service: http, set: { activity: http } } } }
+  - { field: cipher, cases: { "*": { service: ssl, set: { activity: tls } } } }
+  - { field: endpoint, cases: { "*": { service: dce_rpc, set: { activity: rpc } } } }
+  - { field: request_type, cases: { "*": { service: kerberos, set: { activity: kerberos } } } }
+  - { field: share_type, cases: { "*": { service: smb_mapping, set: { activity: share } } } }
+  - { field: times.modified, cases: { "*": { service: smb_files, set: { activity: share_file } } } }
+  - { field: security_protocol, cases: { "*": { service: rdp, set: { activity: rdp } } } }
+  - { field: note, cases: { "*": { class_uid: 2004, service: notice, set: { activity: alert } } } }
+finding:
+  id: note
+  title: note
+  severity: note
+  levels: { "SSH::Password_Guessing": medium, "Scan::Port_Scan": low, "Scan::Address_Scan": low, "CaptureLoss::Too_Much_Loss": none, "SSL::Invalid_Server_Cert": none, "*": medium }
+alias:
+  dst_port: [id.resp_p]
+  src_port: [id.orig_p]
+map:
+  src_ip: [id.orig_h, src]
+  dst_ip: [id.resp_h, dst]
+  domain: [query, server_name, host]
+  user: [client]
+  message: [msg]

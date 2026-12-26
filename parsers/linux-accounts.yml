@@ -1,0 +1,29 @@
+id: linux-accounts
+description: useradd, usermod, groupadd and passwd messages over syslog and the journal
+match:
+  format: syslog
+  equals: { app: [useradd, usermod, userdel, groupadd, groupdel, gpasswd, passwd, chpasswd] }
+class_uid: 3001
+logsource: { product: linux, service: auth }
+# Only groups that make someone an administrator, or as good as one.
+extract:
+  - field: message
+    pattern: '^new user: name=(?P<TargetUserName>[^,]+), UID=(?P<Uid>\d+)'
+    set: { activity: create_user, outcome: success }
+  - field: message
+    pattern: "^delete user '(?P<TargetUserName>[^']+)'"
+    set: { activity: delete_user, outcome: success }
+  - field: message
+    pattern: "^add '(?P<TargetUserName>[^']+)' to group '(?P<Group>wheel|sudo|admin|root|docker|lxd)'"
+    set: { activity: add_to_group, outcome: success }
+  - field: message
+    pattern: "^user (?P<TargetUserName>\\S+) added by (?P<by>\\S+) to group (?P<Group>wheel|sudo|admin|root|docker|lxd)$"
+    set: { activity: add_to_group, outcome: success }
+  - field: message
+    pattern: '^pam_unix\(\S*passwd:chauthtok\): password changed for (?P<TargetUserName>\S+)'
+    set: { activity: change_password, outcome: success }
+map:
+  host: [host]
+  user: [by]
+  message: [message]
+  pid: [pid]

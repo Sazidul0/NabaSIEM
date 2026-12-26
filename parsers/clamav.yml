@@ -1,0 +1,19 @@
+id: clamav
+description: What ClamAV finds, from clamd over syslog or from the log of clamscan
+match:
+  pattern: { message: '^(?:.*-> )?/.*: \S+ FOUND$' }
+order: 120
+class_uid: 2004
+logsource: { product: clamav, service: clamd }
+extract:
+  - field: message
+    pattern: '^(?:.*-> )?(?P<TargetFilename>/.*): (?P<signature>\S+?)(?:\([0-9a-f]+:\d+\))? FOUND$'
+    set: { activity: malware_found }
+finding:
+  id: signature
+  title: signature
+  severity: signature
+  levels: { "*": high }
+map:
+  host: [host]
+  message: [message]

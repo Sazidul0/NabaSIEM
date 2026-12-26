@@ -1,0 +1,156 @@
+title: Agent Stopped Reporting
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b01
+status: experimental
+author: NabaSIEM
+description: No sign of life from an agent. The machine may be off, cut off, or someone stopped the agent.
+tags: [attack.defense-evasion, attack.t1562.001]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: agent_silent
+  condition: selection
+level: medium
+---
+title: System Log Emptied Or Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b02
+status: experimental
+author: NabaSIEM
+description: An agent saw a system log lose its contents, and found no rotated copy.
+tags: [attack.defense-evasion, attack.t1070.002]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: [log_emptied, log_deleted]
+    path|endswith: [/auth.log, /secure, /syslog, /messages, /audit.log, /kern.log, /cron, /cron.log, /wtmp, /btmp, /lastlog, /utmp, /daemon.log, /user.log, /access.log, /error.log, /access_log, /error_log]
+  condition: selection
+level: high
+---
+title: Token Of One Machine Used For Another
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b03
+status: experimental
+author: NabaSIEM
+description: The token of one agent was used to speak for another machine. Someone copied the token, or it was put on the wrong machine.
+tags: [attack.credential-access, attack.t1552.001]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: token_misused
+  condition: selection
+level: high
+---
+title: Sender Reached Its Daily Limit
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b04
+status: experimental
+author: NabaSIEM
+description: A sender handed in as much as max_sender_gb_per_day allows. Its later events are missing until the next day. A program may be broken, or someone is hiding something in a flood.
+tags: [attack.impact, attack.t1499]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: sender_over_limit
+  condition: selection
+level: medium
+---
+title: Agent Cannot See Everything
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b05
+status: experimental
+author: NabaSIEM
+description: A part of an agent does not work, or it had to leave something out. What happens there meanwhile is not seen. Someone may have caused this on purpose.
+tags: [attack.defense-evasion, attack.t1562.001]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: [lines_lost, agent_problem]
+  condition: selection
+level: medium
+---
+title: Server Has A Problem Or Lost Events
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b07
+status: experimental
+author: NabaSIEM
+description: The NabaSIEM server found damage in its own data, could not store events, or its disk is nearly full. Attacks in what is missing are not seen. Its log says more.
+tags: [attack.defense-evasion, attack.t1562]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: server_problem
+  condition: selection
+level: high
+---
+title: Flood Of Events On A Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b06
+status: experimental
+author: NabaSIEM
+description: One program did the same so often that the agent stopped listing each one. A script may be busy, or someone hides one act among thousands.
+tags: [attack.defense-evasion, attack.t1562.006]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: repeated
+    LeftOut: true
+  condition: selection
+level: low
+---
+title: Sender Stopped Sending Events
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b08
+status: experimental
+author: NabaSIEM
+description: A firewall, a device or a program that used to send events regularly is quiet. It may be off, its settings may have changed, or someone switched its log off.
+tags: [attack.defense-evasion, attack.t1562.008]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: sender_silent
+  condition: selection
+level: medium
+---
+title: Tokens Expire Soon
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b09
+status: experimental
+author: NabaSIEM
+description: Whoever uses these tokens is refused after that day. An agent keeps its events and can no longer report, and a person can no longer approve anything.
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: token_expiring
+  condition: selection
+level: low
+---
+title: Program Wrote To The Log Under A False Name
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b10
+status: experimental
+author: NabaSIEM
+description: A program of an ordinary user wrote to the journal as if it were a part of the system, such as sshd or sudo. The agent put "claimed-" before the name, so that nothing else believes it.
+tags: [attack.defense-evasion, attack.t1036, attack.t1565.001]
+detection:
+  selection:
+    app|startswith: claimed-
+  condition: selection
+level: medium
+---
+title: Unknown Tokens Tried Against The Server
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b11
+status: experimental
+author: NabaSIEM
+description: Someone tried one unknown, expired or revoked token after the other at the NabaSIEM server itself. Tokens are too long to be guessed, but whoever tries is inside your network, or the server can be reached from where it should not be.
+falsepositives: [An agent whose token was revoked or replaced]
+tags: [attack.credential-access, attack.t1110]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: token_guessing
+  condition: selection
+level: medium
+---
+title: Software With A Weakness That Attackers Use
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1b12
+status: experimental
+author: NabaSIEM
+description: Installed software has a weakness that attackers are known to use, and is not updated. One message a day at most covers all machines. The page Weaknesses names the update for each.
+tags: [attack.initial-access, attack.t1190]
+logsource: { product: nabasiem, service: agent }
+detection:
+  selection:
+    naba.activity: known_weakness
+  condition: selection
+level: medium

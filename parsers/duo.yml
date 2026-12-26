@@ -1,0 +1,21 @@
+id: duo
+description: Sign-ins with Duo as the second factor (authentication log, version 2)
+match:
+  format: json
+  exists: [txid, result, access_device, user.name]
+order: 70
+class_uid: 3002
+sensor: true
+logsource: { product: duo, service: authentication }
+time: [isotimestamp, timestamp]
+by:
+  - field: result
+    cases:
+      success: { set: { activity: logon, outcome: success } }
+      denied: { set: { activity: logon, outcome: failure } }
+      failure: { set: { activity: logon, outcome: failure } }
+      fraud: { set: { activity: reported_as_fraud, outcome: failure } }
+map:
+  user: [user.name]
+  src_ip: [access_device.ip]
+  message: [application.name, reason]

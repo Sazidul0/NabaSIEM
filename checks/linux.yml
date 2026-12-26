@@ -1,0 +1,415 @@
+# What a safe Linux machine looks like. The agent looks, the server explains.
+# Written for NabaSIEM from the manuals of the programs concerned. 'maps' names the
+# requirements that a topic helps with; one passed check never fulfils a whole requirement.
+#
+# A check: 'when' = only where all of this holds. 'test' = all of these must hold, or with
+# 'any: true' one of them.
+#   sshd: a keyword as sshd itself would read it       sysctl: a value of the kernel
+#   setting: a name in 'files', the last one counts    content: the first line of a file
+#   mode: a file and the widest rights it may have     file: something that is there or not
+#   line: words that stand together in one line of 'files'. * and [ ] work in a word
+#   mount: a place and options it needs                active: a systemd unit
+#   package: names of installed software               account: a question about /etc/shadow
+# Compared with: is, least, most, lacks. 'unset' is what the program uses by itself.
+topics:
+  remote:
+    name: Remote access
+    maps: { PCI DSS 4.0: [2.2.6, 2.2.7, 8.3.1], ISO 27001: [A.8.5, A.8.20], NIST CSF 2.0: [PR.AA-03, PR.AA-05], HIPAA: ["164.312(d)", "164.312(e)(1)"], GDPR: ["Art. 32"] }
+  accounts:
+    name: Accounts and passwords
+    maps: { PCI DSS 4.0: [2.2.6, 8.2.1, 8.3.4, 8.3.6], ISO 27001: [A.5.17, A.8.2, A.8.5], NIST CSF 2.0: [PR.AA-01, PR.AA-05], HIPAA: ["164.308(a)(5)(ii)(D)", "164.312(a)(1)"], GDPR: ["Art. 32"] }
+  files:
+    name: Rights on files
+    maps: { PCI DSS 4.0: [2.2.6, 7.2.1], ISO 27001: [A.8.3, A.8.9], NIST CSF 2.0: [PR.AA-05, PR.PS-01], HIPAA: ["164.312(a)(1)", "164.312(c)(1)"], GDPR: ["Art. 32"] }
+  kernel:
+    name: Protection of the system
+    maps: { PCI DSS 4.0: [2.2.1, 2.2.6], ISO 27001: [A.8.9], NIST CSF 2.0: [PR.PS-01], HIPAA: ["164.308(a)(1)(ii)(B)"], GDPR: ["Art. 32"] }
+  network:
+    name: Network
+    maps: { PCI DSS 4.0: [1.5.1, 2.2.4], ISO 27001: [A.8.20, A.8.22], NIST CSF 2.0: [PR.IR-01, PR.PS-01], HIPAA: ["164.312(e)(1)"], GDPR: ["Art. 32"] }
+  records:
+    name: Records and time
+    maps: { PCI DSS 4.0: [10.2.1, 10.3.1, 10.6.1], ISO 27001: [A.8.15, A.8.17], NIST CSF 2.0: [PR.PS-04, DE.CM-09], HIPAA: ["164.312(b)"], GDPR: ["Art. 32"] }
+  updates:
+    name: Updates
+    maps: { PCI DSS 4.0: [6.3.3], ISO 27001: [A.8.8, A.8.19], NIST CSF 2.0: [PR.PS-02, ID.RA-01], HIPAA: ["164.308(a)(1)(ii)(B)"], GDPR: ["Art. 32"] }
+
+checks:
+  # Remote access
+  - id: ssh-root
+    title: Root cannot sign in over SSH with a password
+    topic: remote
+    level: high
+    why: Every attacker knows the name root, so only the password is left to guess, and nobody can tell later which person it was.
+    fix: Set "PermitRootLogin no" in /etc/ssh/sshd_config, then reload sshd. Keep another account that may use sudo.
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: permitrootlogin, is: ["no", prohibit-password, without-password, forced-commands-only], unset: prohibit-password }]
+  - id: ssh-empty
+    title: SSH refuses accounts without a password
+    topic: remote
+    level: high
+    why: Otherwise a name is enough to get in.
+    fix: Set "PermitEmptyPasswords no".
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: permitemptypasswords, is: ["no"], unset: "no" }]
+  - id: ssh-keys
+    title: SSH takes keys, not passwords
+    topic: remote
+    level: medium
+    why: Passwords are guessed, reused and stolen by copies of sign-in pages. A key on the machine of its owner is not.
+    fix: Give everyone a key, try it, then set "PasswordAuthentication no" and "KbdInteractiveAuthentication no". With one-time codes through PAM, keep the second one on.
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: passwordauthentication, is: ["no"], unset: "yes" }]
+  - id: ssh-tries
+    title: SSH ends a connection after a few wrong tries
+    topic: remote
+    level: low
+    why: Fewer tries for each connection make guessing slower and easier to see.
+    fix: Set "MaxAuthTries 4".
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: maxauthtries, most: 4, unset: "6" }]
+  - id: ssh-ciphers
+    title: SSH uses no broken encryption
+    topic: remote
+    level: medium
+    why: Old methods can be read or changed on the way.
+    fix: Remove the named methods from "Ciphers", "MACs" and "KexAlgorithms", or remove these lines, because the defaults of current versions are good.
+    when: [{ file: /usr/sbin/sshd }]
+    test:
+      - { sshd: ciphers, lacks: [3des-cbc, arcfour, arcfour128, arcfour256, blowfish-cbc, cast128-cbc, aes128-cbc, aes192-cbc, aes256-cbc], unset: "" }
+      - { sshd: macs, lacks: [hmac-md5, hmac-md5-96, hmac-sha1-96, umac-64@openssh.com, hmac-md5-etm@openssh.com], unset: "" }
+      - { sshd: kexalgorithms, lacks: [diffie-hellman-group1-sha1, diffie-hellman-group14-sha1, diffie-hellman-group-exchange-sha1], unset: "" }
+  - id: ssh-idle
+    title: SSH ends connections that nobody uses
+    topic: remote
+    level: low
+    why: A session that was left open works for whoever sits down there.
+    fix: Set "ClientAliveInterval 300" and "ClientAliveCountMax 3".
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: clientaliveinterval, least: 1, most: 900, unset: "0" }]
+  - id: ssh-trust
+    title: SSH does not trust other machines by their name
+    topic: remote
+    level: medium
+    why: Whoever owns one machine, or its name, would get into the others.
+    fix: Set "HostbasedAuthentication no" and "IgnoreRhosts yes".
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: hostbasedauthentication, is: ["no"], unset: "no" }, { sshd: ignorerhosts, is: ["yes", shosts-only], unset: "yes" }]
+  - id: ssh-log
+    title: SSH records who signs in
+    topic: records
+    level: medium
+    why: Without these lines nobody can tell who came in.
+    fix: Set "LogLevel INFO" or "LogLevel VERBOSE", which also names the key.
+    when: [{ file: /usr/sbin/sshd }]
+    test: [{ sshd: loglevel, is: [info, verbose], unset: info }]
+  - id: ssh-hostkeys
+    title: Only root reads the private keys of this machine
+    topic: files
+    level: high
+    why: Whoever has them can pretend to be this machine and collect passwords.
+    fix: chown root:root and chmod 600 on /etc/ssh/ssh_host_*_key
+    when: [{ file: /etc/ssh/ssh_host_*_key }]
+    test: [{ mode: /etc/ssh/ssh_host_*_key, widest: "640" }]
+  - id: ssh-config
+    title: Only root changes the settings of SSH
+    topic: files
+    level: high
+    why: Whoever can change them opens a way in for good.
+    fix: chown root:root and chmod 600 on /etc/ssh/sshd_config and the files in /etc/ssh/sshd_config.d
+    when: [{ file: /etc/ssh/sshd_config }]
+    test: [{ mode: /etc/ssh/sshd_config, widest: "644" }, { mode: /etc/ssh/sshd_config.d/*, widest: "644" }]
+
+  # Accounts and passwords
+  - id: acc-root
+    title: Only root has the rights of root
+    topic: accounts
+    level: high
+    why: A second account with the number 0 is root under another name, a common way to stay.
+    fix: Find out who made the account, then give it a number of its own or delete it.
+    test: [{ account: only_root }]
+  - id: acc-empty
+    title: Every account has a password or cannot sign in
+    topic: accounts
+    level: high
+    why: An account with an empty password is open to everyone.
+    fix: Lock it with "passwd -l NAME" or give it a password.
+    test: [{ account: no_empty_password }]
+  - id: acc-hash
+    title: Passwords are stored in a way that is slow to guess
+    topic: accounts
+    level: medium
+    why: A copy of old MD5 or DES hashes gives away the passwords within hours.
+    fix: Set "ENCRYPT_METHOD yescrypt" (or SHA512) in /etc/login.defs and have these people change their passwords.
+    test: [{ account: no_weak_hash }]
+  - id: acc-length
+    title: New passwords have at least 12 characters
+    topic: accounts
+    level: medium
+    why: Length is what makes guessing slow.
+    fix: Install pam_pwquality and set "minlen = 12" in /etc/security/pwquality.conf.
+    any: true
+    test:
+      - { setting: minlen, files: [/etc/security/pwquality.conf.d/*.conf, /etc/security/pwquality.conf], least: 12 }
+      - { line: [pam_pwquality.so, "minlen=1[2-9]*"], files: [/etc/pam.d/common-password, /etc/pam.d/system-auth, /etc/pam.d/password-auth] }
+      - { line: [pam_passwdqc.so], files: [/etc/pam.d/common-password, /etc/pam.d/system-auth, /etc/pam.d/base-password] }
+  - id: acc-lock
+    title: Wrong passwords lock an account for a while
+    topic: accounts
+    level: medium
+    why: Otherwise passwords can be tried without end.
+    fix: Switch on pam_faillock. Red Hat and relatives - "authselect enable-feature with-faillock". Ubuntu and Debian - add it with pam-auth-update or in /etc/pam.d/common-auth.
+    any: true
+    test:
+      - { line: [auth, pam_faillock.so], files: [/etc/pam.d/common-auth, /etc/pam.d/system-auth, /etc/pam.d/password-auth, /etc/pam.d/base-auth] }
+      - { line: [auth, pam_tally2.so], files: [/etc/pam.d/common-auth, /etc/pam.d/system-auth, /etc/pam.d/sshd] }
+      - { active: [fail2ban.service, sshguard.service] }
+  - id: acc-sudo
+    title: sudo asks for a password
+    topic: accounts
+    level: medium
+    why: Otherwise whoever takes over the program of a user is root at once.
+    fix: Remove NOPASSWD from /etc/sudoers and /etc/sudoers.d, or limit it to single harmless commands. On cloud machines without passwords this may be intended.
+    when: [{ file: /etc/sudoers }]
+    test: [{ line: ["NOPASSWD:", ALL], files: [/etc/sudoers, /etc/sudoers.d/*], there: false }]
+  - id: acc-umask
+    title: New files are not open to everyone
+    topic: files
+    level: low
+    why: What people create would be readable by all others on this machine.
+    fix: Set "UMASK 027" in /etc/login.defs.
+    when: [{ file: /etc/login.defs }]
+    test: [{ setting: umask, files: [/etc/login.defs], is: ["027", "077", "0027", "0077"], unset: "022" }]
+  - id: acc-timeout
+    title: Shells close when nobody uses them
+    topic: accounts
+    level: low
+    why: A shell that was left open works for whoever sits down there.
+    fix: Put "readonly TMOUT=900; export TMOUT" into a file in /etc/profile.d.
+    test: [{ line: ["TMOUT="], files: [/etc/profile, /etc/profile.d/*, /etc/bash.bashrc, /etc/bashrc] }]
+
+  # Rights on files
+  - id: file-shadow
+    title: Only root reads the stored passwords
+    topic: files
+    level: high
+    why: With a copy, passwords can be guessed in peace on another machine.
+    fix: chown root and chmod 640 (or 000) on /etc/shadow and /etc/gshadow
+    test: [{ mode: /etc/shadow, widest: "640" }, { mode: "/etc/gshadow", widest: "640" }, { mode: "/etc/shadow-", widest: "640" }]
+  - id: file-passwd
+    title: Only root changes the list of accounts
+    topic: files
+    level: high
+    why: Whoever writes there makes themselves root.
+    fix: chown root:root and chmod 644 on /etc/passwd and /etc/group
+    test: [{ mode: /etc/passwd, widest: "644" }, { mode: /etc/group, widest: "644" }]
+  - id: file-sudoers
+    title: Only root changes who may use sudo
+    topic: files
+    level: high
+    why: Whoever writes there makes themselves root.
+    fix: chown root:root and chmod 440 on /etc/sudoers and the files in /etc/sudoers.d
+    when: [{ file: /etc/sudoers }]
+    test: [{ mode: /etc/sudoers, widest: "640" }, { mode: /etc/sudoers.d/*, widest: "644" }]
+  - id: file-cron
+    title: Only root plans tasks of the system
+    topic: files
+    level: high
+    why: These run as root, whoever wrote them.
+    fix: chown root:root and chmod go-w on /etc/crontab and everything in /etc/cron.d, cron.hourly, cron.daily, cron.weekly and cron.monthly
+    test:
+      - { mode: /etc/crontab, widest: "755" }
+      - { mode: /etc/cron.*, widest: "755" }
+      - { mode: "/etc/cron.*/*", widest: "755" }
+  - id: file-units
+    title: Only root changes what starts by itself
+    topic: files
+    level: high
+    why: These programs run as root, whoever wrote them.
+    fix: chown root:root and chmod go-w on the named files
+    test: [{ mode: "/etc/systemd/system/*.service", widest: "755" }, { mode: "/etc/systemd/system/*.timer", widest: "755" }]
+  - id: file-boot
+    title: Only root reads the settings of the boot loader
+    topic: files
+    level: low
+    why: They can hold a password, and tell how the machine can be started without protection.
+    fix: chmod 600 /boot/grub/grub.cfg (or /boot/grub2/grub.cfg)
+    when: [{ file: "/boot/grub*/grub.cfg" }]
+    test: [{ mode: "/boot/grub*/grub.cfg", widest: "600" }]
+  - id: file-homes
+    title: Home folders are closed to others
+    topic: files
+    level: low
+    why: They hold keys, tokens and private files.
+    fix: chmod 750 on the folders in /home, and set "HOME_MODE 0750" in /etc/login.defs
+    when: [{ file: "/home/*" }]
+    test: [{ mode: "/home/*", widest: "751", owner: any }]
+  - id: file-preload
+    title: Nothing is loaded into every program
+    topic: files
+    level: medium
+    why: /etc/ld.so.preload puts a library into each program that starts. Hardly anyone needs it, but it hides malware well.
+    fix: Find out what the file names and who put it there, then remove it.
+    test: [{ file: /etc/ld.so.preload, there: false }]
+  - id: file-docker
+    title: Only administrators reach Docker
+    topic: files
+    level: high
+    why: Whoever can write to its socket is root on this machine.
+    fix: chown root:docker and chmod 660 /run/docker.sock, and put only administrators into the group docker
+    when: [{ file: /run/docker.sock }]
+    test: [{ mode: /run/docker.sock, widest: "660" }]
+
+  # Protection of the system
+  - id: sys-random
+    title: Programs lie at random places in memory
+    topic: kernel
+    level: high
+    why: Attacks on faults in programs need to know where things are.
+    fix: Put "kernel.randomize_va_space = 2" into a file in /etc/sysctl.d, then run "sysctl --system".
+    test: [{ sysctl: kernel.randomize_va_space, is: ["2"] }]
+  - id: sys-guard
+    title: SELinux or AppArmor limits programs
+    topic: kernel
+    level: high
+    why: A program that was taken over then still cannot do everything its account may.
+    fix: Set "SELINUX=enforcing" in /etc/selinux/config, or install and switch on AppArmor, then restart.
+    any: true
+    test: [{ content: /sys/fs/selinux/enforce, is: ["1"] }, { content: /sys/module/apparmor/parameters/enabled, is: ["Y"] }]
+  - id: sys-trace
+    title: Programs cannot look into each other
+    topic: kernel
+    level: medium
+    why: Otherwise malware reads the passwords and keys of other programs of the same user.
+    fix: Put "kernel.yama.ptrace_scope = 1" into a file in /etc/sysctl.d, then run "sysctl --system".
+    when: [{ file: /proc/sys/kernel/yama/ptrace_scope }]
+    test: [{ sysctl: kernel.yama.ptrace_scope, least: 1 }]
+  - id: sys-links
+    title: Links in shared folders cannot be used as traps
+    topic: kernel
+    level: medium
+    why: A link in /tmp could make a program of root change a file it should not.
+    fix: Set fs.protected_symlinks, fs.protected_hardlinks to 1 and fs.protected_fifos, fs.protected_regular to 1 or 2 in /etc/sysctl.d.
+    test: [{ sysctl: fs.protected_symlinks, is: ["1"] }, { sysctl: fs.protected_hardlinks, is: ["1"] }, { sysctl: fs.protected_regular, least: 1, unset: "1" }]
+  - id: sys-bpf
+    title: Ordinary users cannot load programs into the kernel
+    topic: kernel
+    level: medium
+    why: Many ways to become root went through this.
+    fix: Put "kernel.unprivileged_bpf_disabled = 1" into a file in /etc/sysctl.d, then run "sysctl --system".
+    when: [{ file: /proc/sys/kernel/unprivileged_bpf_disabled }]
+    test: [{ sysctl: kernel.unprivileged_bpf_disabled, least: 1 }]
+  - id: sys-messages
+    title: Messages and addresses of the kernel are not shown to everyone
+    topic: kernel
+    level: low
+    why: They help attacks on the kernel.
+    fix: Set kernel.dmesg_restrict and kernel.kptr_restrict to 1 in /etc/sysctl.d.
+    test: [{ sysctl: kernel.dmesg_restrict, is: ["1"] }, { sysctl: kernel.kptr_restrict, least: 1 }]
+  - id: sys-shm
+    title: Shared memory cannot give rights away
+    topic: kernel
+    level: low
+    why: Everyone may write to /dev/shm.
+    fix: Mount /dev/shm with nosuid and nodev, see /etc/fstab.
+    when: [{ mount: /dev/shm }]
+    test: [{ mount: /dev/shm, has: [nosuid, nodev] }]
+  - id: sys-tmp
+    title: The folder for temporary files cannot give rights away
+    topic: kernel
+    level: low
+    why: Everyone may write to /tmp.
+    fix: Mount /tmp with nosuid and nodev, see /etc/fstab or "systemctl edit tmp.mount".
+    when: [{ mount: /tmp }]
+    test: [{ mount: /tmp, has: [nosuid, nodev] }]
+
+  # Network
+  - id: net-firewall
+    title: A firewall is on
+    topic: network
+    level: high
+    why: Services that were opened by accident are then not reachable at once.
+    fix: Switch on what your system brings along - "ufw enable" or "systemctl enable --now firewalld". Allow SSH first.
+    any: true
+    test:
+      - { setting: enabled, files: [/etc/ufw/ufw.conf], is: ["yes"] }
+      - { active: [firewalld.service, nftables.service, netfilter-persistent.service, iptables.service, shorewall.service, ferm.service] }
+  - id: net-old
+    title: No services that send passwords in the clear
+    topic: network
+    level: high
+    why: Telnet, rsh, NIS and TFTP can be read and forged by anyone on the way.
+    fix: Remove the named packages. Use SSH and SFTP instead.
+    test: [{ package: [telnetd, telnetd-ssl, inetutils-telnetd, telnet-server, rsh-server, rsh-redone-server, tftpd, tftpd-hpa, atftpd, tftp-server, nis, ypserv], there: false }]
+  - id: net-source
+    title: Packets with a false sender are dropped
+    topic: network
+    level: medium
+    why: Otherwise someone outside can pretend to be inside.
+    fix: Set net.ipv4.conf.all.rp_filter to 1 or 2 in /etc/sysctl.d.
+    any: true
+    test: [{ sysctl: net.ipv4.conf.all.rp_filter, least: 1 }, { sysctl: net.ipv4.conf.default.rp_filter, least: 1 }]
+  - id: net-route
+    title: Nobody outside decides which way packets take
+    topic: network
+    level: medium
+    why: Someone on the way could lead the traffic past the firewall or through their own machine.
+    fix: Set accept_source_route and accept_redirects to 0 for net.ipv4.conf.all and net.ipv6.conf.all in /etc/sysctl.d.
+    test:
+      - { sysctl: net.ipv4.conf.all.accept_source_route, is: ["0"] }
+      - { sysctl: net.ipv6.conf.all.accept_source_route, is: ["0", "-1"], unset: "0" }
+      - { sysctl: net.ipv4.conf.all.accept_redirects, is: ["0"] }
+      - { sysctl: net.ipv6.conf.all.accept_redirects, is: ["0"], unset: "0" }
+  - id: net-flood
+    title: Half-open connections cannot block a service
+    topic: network
+    level: medium
+    why: Otherwise a single sender can keep everyone else out.
+    fix: Set net.ipv4.tcp_syncookies to 1 in /etc/sysctl.d.
+    test: [{ sysctl: net.ipv4.tcp_syncookies, least: 1 }]
+
+  # Records and time
+  - id: log-kept
+    title: System logs survive a restart
+    topic: records
+    level: medium
+    why: A restart would otherwise wipe the traces.
+    fix: Set "Storage=persistent" in /etc/systemd/journald.conf, or install rsyslog.
+    any: true
+    test: [{ file: /var/log/journal }, { active: [rsyslog.service, syslog-ng.service] }, { file: /var/log/messages }]
+  - id: log-closed
+    title: Records of sign-ins are not open to everyone
+    topic: records
+    level: medium
+    why: They show names, addresses and sometimes a password typed in the wrong place.
+    fix: chmod 640 on the named files
+    when: [{ file: [/var/log/auth.log, /var/log/secure] }]
+    test: [{ mode: [/var/log/auth.log, /var/log/secure], widest: "660", owner: any }]
+  - id: log-time
+    title: The clock is set from the network
+    topic: records
+    level: medium
+    why: Records of several machines can only be compared when their clocks agree.
+    fix: Switch on chrony or systemd-timesyncd.
+    test: [{ active: [chrony.service, chronyd.service, systemd-timesyncd.service, ntp.service, ntpd.service, ntpsec.service, openntpd.service, vmtoolsd.service] }]
+
+  # Updates
+  - id: upd-auto
+    title: Security updates are installed by themselves
+    topic: updates
+    level: medium
+    why: Most attacks use weaknesses for which an update has been there for weeks.
+    fix: Ubuntu and Debian - "dpkg-reconfigure unattended-upgrades". Red Hat and relatives - install dnf-automatic and switch on dnf-automatic-install.timer. With another way of updating, this may stay as it is.
+    any: true
+    test:
+      - { line: ["APT::Periodic::Unattended-Upgrade", '"1"'], files: [/etc/apt/apt.conf.d/*] }
+      - { file: "/etc/systemd/system/timers.target.wants/dnf-automatic*.timer" }
+      - { file: "/etc/systemd/system/timers.target.wants/dnf5-automatic*.timer" }
+      - { active: [packagekit-offline-update.service, transactional-update.timer] }
+  - id: upd-restart
+    title: Installed updates are in use
+    topic: updates
+    level: medium
+    why: A new kernel or library helps only after a restart.
+    fix: Restart the machine.
+    test: [{ file: /run/reboot-required, there: false }]

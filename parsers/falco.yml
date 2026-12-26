@@ -1,0 +1,27 @@
+id: falco
+description: Falco, which watches containers and Kubernetes, with json_output switched on
+match:
+  format: json
+  exists: [rule, priority, output, output_fields]
+order: 60
+class_uid: 2004
+logsource: { product: falco, service: alert }
+time: [time]
+finding:
+  id: rule
+  title: rule
+  severity: priority
+  levels: { Emergency: critical, Alert: critical, Critical: critical, Error: high, Warning: medium, Notice: low, "*": none }
+alias:
+  Image: [output_fields.proc.exepath, output_fields.proc.name]
+  CommandLine: [output_fields.proc.cmdline]
+map:
+  activity: [source]
+  host: [hostname, output_fields.k8s.node.name]
+  user: [output_fields.user.name, output_fields.ka.user.name]
+  process: [output_fields.proc.exepath, output_fields.proc.name]
+  cmdline: [output_fields.proc.cmdline]
+  src_ip: [output_fields.fd.cip]
+  dst_ip: [output_fields.fd.sip]
+  pid: [output_fields.proc.pid]
+  message: [output]

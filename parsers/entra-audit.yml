@@ -1,0 +1,20 @@
+id: entra-audit
+description: Changes to accounts, roles, applications and policies in Microsoft Entra ID
+match:
+  format: json
+  any: [activityDisplayName, properties.activityDisplayName]
+order: 60
+class_uid: 3004
+sensor: true
+logsource: { product: azure, service: auditlogs }
+time: [activityDateTime, properties.activityDateTime, time]
+lift: [properties]
+alias:
+  Operation: [activityDisplayName]
+  properties.message: [activityDisplayName]
+map:
+  activity: [activityDisplayName]
+  outcome: [result]
+  user: [initiatedBy.user.userPrincipalName, initiatedBy.app.displayName]
+  src_ip: [initiatedBy.user.ipAddress]
+  message: [activityDisplayName]

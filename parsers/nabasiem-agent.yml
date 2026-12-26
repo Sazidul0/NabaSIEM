@@ -1,0 +1,27 @@
+id: nabasiem-agent
+description: What NabaSIEM agents, and the server watching them, report about themselves
+order: 1
+match: { format: json, exists: [nabasiem_agent], origin: [nabasiem-agent, nabasiem-server] }
+class_uid: 1008
+logsource: { product: nabasiem, service: agent }
+by:
+  - field: nabasiem_agent
+    cases:
+      silent: { set: { activity: agent_silent } }
+      stopped: { set: { activity: agent_stopped } }
+      back: { set: { activity: agent_back } }
+      log_emptied: { set: { activity: log_emptied } }
+      log_deleted: { set: { activity: log_deleted } }
+      lines_lost: { set: { activity: lines_lost } }
+      problem: { set: { activity: agent_problem } }
+      quiet: { set: { activity: sender_silent } }
+      expiring: { set: { activity: token_expiring } }
+      guessing: { set: { activity: token_guessing } }
+      over_limit: { set: { activity: sender_over_limit } }
+      server_problem: { set: { activity: server_problem } }
+      weakness: { set: { activity: known_weakness } }
+      foreign: { set: { activity: token_misused } }
+map:
+  host: [host]
+  message: [message]
+  src_ip: [src_ip]

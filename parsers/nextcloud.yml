@@ -1,0 +1,31 @@
+id: nextcloud
+description: Nextcloud and ownCloud (nextcloud.log and audit.log)
+match:
+  format: json
+  exists: [reqId, level, remoteAddr, app, message]
+order: 85
+class_uid: 6003
+logsource: { product: nextcloud, service: audit }
+time: [time]
+extract:
+  - field: message
+    pattern: '^Login failed: "?(?P<nc_user>.*?)"? \(Remote IP: '
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^Login successful: "?(?P<nc_user>[^"]*)"?'
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '^File with id "\d*" deleted: "(?P<nc_file>.*)"'
+    set: { activity: delete }
+  - field: message
+    pattern: '^User added: "(?P<TargetUserName>[^"]*)"'
+    set: { activity: create_user, outcome: success }
+  - field: message
+    pattern: '^User "(?P<TargetUserName>[^"]*)" added to group "admin"'
+    set: { activity: add_admin, outcome: success }
+map:
+  user: [nc_user, user]
+  src_ip: [remoteAddr]
+  message: [message]

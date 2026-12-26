@@ -1,0 +1,30 @@
+[workspace]
+members = ["server", "agent"]
+resolver = "2"
+
+[workspace.lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+nonminimal_bool = "allow"
+should_implement_trait = "allow"
+
+# Debug info is trimmed so builds stay small on developer machines.
+[profile.dev]
+debug = "line-tables-only"
+# Built once and used by every test, so it pays that libraries are not slow.
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+# Rule matching and hashing are too slow for tests without this.
+[profile.dev.package.rsigma-eval]
+opt-level = 2
+debug = false
+[profile.dev.package.daachorse]
+opt-level = 2
+debug = false
+[profile.dev.package.sha2]
+opt-level = 3
+debug = false
+[profile.release]
+lto = "thin"
+strip = "symbols"

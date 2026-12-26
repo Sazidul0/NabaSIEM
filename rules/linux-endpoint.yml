@@ -1,0 +1,358 @@
+title: Web Server Started A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2001
+status: experimental
+author: NabaSIEM
+description: A sign of a web shell. Some websites also run shell commands on purpose.
+tags: [attack.persistence, attack.execution, attack.t1505.003, attack.t1059.004]
+logsource: { product: linux, category: process_creation }
+detection:
+  parent:
+    ParentImage|endswith: [/nginx, /apache2, /httpd, /lighttpd, /caddy, /php, /php-cgi, /php-fpm, /uwsgi, /gunicorn, /mysqld, /mariadbd, /postgres, /redis-server, /mongod, /memcached, /w3wp]
+  versioned:
+    ParentImage|re: '/(?:php-fpm|php|php-cgi)[\d.]*$'
+  # Java, Node and Python run many things. Only what names a web server counts.
+  runtime:
+    ParentImage|re: '/(?:java|node|python[\d.]*|ruby[\d.]*|dotnet|perl)$'
+    ParentCommandLine|re: '(?i)tomcat|catalina|jetty|wildfly|jboss|weblogic|spring|\.war\b|jenkins|confluence|jira|solr|elasticsearch|activemq|http\.server|gunicorn|uvicorn|flask|django|manage\.py|express|next|puma|unicorn|rails'
+  shell:
+    Image|re: '/(?:sh|bash|dash|zsh|ash|ksh|busybox|python[\d.]*|perl[\d.]*|nc|ncat|nc\.\w+|socat|curl|wget|id|whoami|uname)$'
+  condition: shell and (parent or versioned or runtime)
+level: medium
+---
+title: Shell Opened A Network Connection
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2002
+status: experimental
+author: NabaSIEM
+description: Shells do not connect by themselves, except in a reverse shell.
+tags: [attack.execution, attack.command-and-control, attack.t1059.004]
+logsource: { product: linux, category: network_connection }
+detection:
+  shell:
+    Image|re: '/(?:sh|bash|dash|zsh|ash|ksh|ksh93|mksh|fish|tcsh|csh)$'
+    Initiated: 'true'
+  condition: shell
+level: high
+---
+title: Netcat Connected Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2018
+status: experimental
+author: NabaSIEM
+description: These tools hand any program to the network, or carry files away.
+tags: [attack.command-and-control, attack.exfiltration, attack.t1095]
+logsource: { product: linux, category: network_connection }
+detection:
+  tool:
+    Image|re: '/(?:nc|ncat|netcat|nc\.\w+|socat|telnet)$'
+    Initiated: 'true'
+  inside:
+    DestinationIp|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, '::1/128', 'fc00::/7', 'fe80::/10']
+  condition: tool and not inside
+level: medium
+---
+title: Program In A Temporary Folder Connected Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2003
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.t1071]
+logsource: { product: linux, category: network_connection }
+detection:
+  folder:
+    Image|startswith: [/tmp/, /var/tmp/, /dev/shm/, /run/shm/, /run/user/, /var/spool/, /var/crash/]
+    Initiated: 'true'
+  condition: folder
+falsepositives: [Installers that unpack themselves]
+level: high
+---
+title: Program Started From Memory
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2004
+status: experimental
+author: NabaSIEM
+description: The program has no ordinary file on disk.
+tags: [attack.defense-evasion, attack.t1620]
+logsource: { product: linux, category: process_creation }
+detection:
+  memory:
+    Image|startswith: ['/memfd:', 'memfd:', /dev/shm/, /run/shm/]
+  condition: memory
+falsepositives: [Container tools such as runc start themselves this way]
+level: high
+---
+title: Sensitive Account File Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2005
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098, attack.t1548.003]
+logsource: { product: linux, category: file_event }
+detection:
+  target:
+    TargetFilename: [/etc/shadow, /etc/passwd, /etc/sudoers, /etc/gshadow, /etc/group, /etc/security/access.conf]
+    naba.activity: [write, create]
+  under:
+    TargetFilename|startswith: /etc/sudoers.d/
+    naba.activity: [write, create]
+  usual:
+    Image|endswith: [/passwd, /chpasswd, /useradd, /usermod, /userdel, /groupadd, /groupmod, /groupdel, /gpasswd, /chage, /visudo, /dpkg, /rpm, /systemd-sysusers, /vipw, /unix_chkpwd, /newusers, /adduser, /accounts-daemon]
+    naba.installed: true
+  condition: (target or under) and not usual
+level: high
+---
+title: SSH Key File Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2006
+status: experimental
+author: NabaSIEM
+description: Whoever holds the new key can sign in without a password.
+tags: [attack.persistence, attack.t1098.004]
+logsource: { product: linux, category: file_event }
+detection:
+  target:
+    TargetFilename|endswith: [/authorized_keys, /authorized_keys2]
+  own:
+    Image: [/usr/local/bin/nabasiem-agent, /usr/bin/nabasiem-agent]
+  condition: target and not own
+falsepositives: [Management tools and administrators adding a key]
+level: medium
+---
+title: Library Forced Into Every Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2007
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1574.006]
+logsource: { product: linux, category: file_event }
+detection:
+  target:
+    TargetFilename: /etc/ld.so.preload
+  condition: target
+level: high
+---
+title: Program Set To Start By Itself
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2008
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1053.003, attack.t1543.002]
+logsource: { product: linux, category: file_event }
+detection:
+  place:
+    TargetFilename|startswith: [/etc/cron, /var/spool/cron/, /etc/systemd/system/, /etc/init.d/, /etc/inittab, /etc/local.d/, /etc/periodic/, /etc/rc.local, /etc/rc.d/, /etc/profile, /etc/bash.bashrc, /etc/bashrc, /etc/zsh/, /etc/environment, /etc/xdg/autostart/, /etc/udev/rules.d/, /etc/update-motd.d/, /etc/NetworkManager/dispatcher.d/, /etc/modules-load.d/, /etc/modprobe.d/, /etc/ld.so.conf, /usr/lib/systemd/, /lib/systemd/, /usr/local/lib/systemd/]
+    ProcessId|exists: true
+  # In somebody's own folder.
+  personal:
+    TargetFilename|re: '^/(?:root|home/[^/]+)/\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|zshenv|config/(?:systemd/user|autostart|fish)/.*|ssh/rc)$'
+    ProcessId|exists: true
+  usual:
+    Image|endswith: [/dpkg, /rpm, /apt, /apt-get, /dnf, /yum, /zypper, /apk, /pacman, /systemctl, /systemd, /snapd, /update-rc.d, /insserv]
+    naba.installed: true
+  own:
+    Image: [/usr/local/bin/nabasiem-agent, /usr/bin/nabasiem-agent]
+  condition: (place or personal) and not usual and not own
+falsepositives: [Management tools such as Ansible, Puppet and Chef, and people who edit their own files]
+level: medium
+---
+title: Process Gained Root Rights Unexpectedly
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2009
+status: experimental
+author: NabaSIEM
+description: A process became root without starting a program that is allowed to do that. This is how kernel exploits look.
+tags: [attack.privilege-escalation, attack.t1068]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: became_root
+  condition: selection
+level: critical
+---
+title: Process Took Control Of Another
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2010
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.privilege-escalation, attack.t1055.008]
+logsource: { product: linux, category: process_access }
+detection:
+  selection:
+    naba.activity: trace
+  usual:
+    Image|endswith: [/gdb, /gdbserver, /strace, /ltrace, /lldb, /lldb-server, /rr, /dlv, /delve, /crash_handler, /systemd-coredump, /apport]
+    naba.installed: true
+  condition: selection and not usual
+falsepositives: [Debuggers, crash reporters and some container tools]
+level: medium
+---
+title: Kernel Module Loaded By An Unusual Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2011
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.defense-evasion, attack.t1547.006]
+logsource: { product: linux, category: driver_load }
+detection:
+  selection:
+    naba.activity: load_module
+  usual:
+    Image|endswith: [/modprobe, /kmod, /insmod, /systemd-udevd, /udevd, /udevadm, /systemd-modules-load, /dockerd, /systemd]
+    naba.installed: true
+  kernel:
+    Image: ''
+  condition: selection and not usual and not kernel
+level: high
+---
+title: Kernel Module Loaded From An Unusual File
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2029
+status: experimental
+author: NabaSIEM
+description: The modules of the system lie in /lib/modules and are loaded by name. Rootkits are loaded from a file somewhere else.
+tags: [attack.persistence, attack.defense-evasion, attack.t1547.006, attack.t1014]
+logsource: { product: linux, category: process_creation }
+detection:
+  tool:
+    Image|endswith: [/insmod, /kmod, /modprobe]
+    CommandLine|re: '(?:insmod|modprobe)\s.*(?:\.ko\b|-d\s|--dirname)'
+  system:
+    CommandLine|re: 'insmod\s+(?:-\S+\s+)*/(?:usr/)?lib/modules/[^/\s]+/(?:kernel|updates|extra|weak-updates)/[^\s]*$'
+  leaving:
+    CommandLine|contains: '/../'
+  condition: tool and (not system or leaving)
+falsepositives: [People who write kernel modules]
+level: high
+---
+title: Program Was Made To Load A Library From An Unsafe Place
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2030
+status: experimental
+author: NabaSIEM
+description: LD_PRELOAD and LD_AUDIT put a library into every program that starts after them. This one lies where anybody can write, or root loads what somebody else can change. It can steal passwords, or hide files and programs.
+tags: [attack.persistence, attack.privilege-escalation, attack.defense-evasion, attack.t1574.006]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: environment
+    Variable: [LD_PRELOAD, LD_AUDIT]
+  anyone:
+    ChangeableBy: anyone
+  as_root:
+    User: root
+    ChangeableBy: [anyone, user]
+  # Programs that are one file (AppImage) unpack themselves there.
+  unpacked:
+    Value|re: '^(?:/tmp/\.mount_[^/:\s]+/[^:\s]*[:\s]*)+$'
+  condition: selection and (as_root or (anyone and not unpacked))
+falsepositives: [People who write or test such libraries]
+level: high
+---
+title: Root Runs A Program With Libraries From A Folder Anybody Can Write To
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2031
+status: experimental
+author: NabaSIEM
+description: With LD_LIBRARY_PATH a program takes its libraries from this folder first. Whoever puts a file there runs as root.
+tags: [attack.persistence, attack.privilege-escalation, attack.defense-evasion, attack.t1574.006]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: environment
+    Variable: LD_LIBRARY_PATH
+    ChangeableBy: anyone
+    User: root
+  # Programs that are one file (AppImage, PyInstaller) unpack themselves there.
+  unpacked:
+    Value|re: '^(?:/tmp/(?:\.mount_|_MEI)[^/:]+[^:]*:?)(?:/(?:usr|opt|lib|lib64|snap)/[^:]*:?)*$'
+  condition: selection and not unpacked
+falsepositives: [Building and testing software as root]
+level: medium
+---
+title: Shell Was Told To Run An Unsafe File At Each Start
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2032
+status: experimental
+author: NabaSIEM
+description: Every shell script first runs the file that BASH_ENV or ENV names. This one lies where anybody can write, or root runs what somebody else can change.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1546.004]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: environment
+    Variable: [BASH_ENV, ENV]
+  anyone:
+    ChangeableBy: anyone
+  as_root:
+    User: root
+    ChangeableBy: user
+  condition: selection and (anyone or as_root)
+falsepositives: [Some build servers keep the settings of a job in such a file]
+level: medium
+---
+title: Shell Runs A Suspicious Command Before Every Prompt
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2033
+status: experimental
+author: NabaSIEM
+description: A shell runs what PROMPT_COMMAND says each time before it waits for a command. This one reaches the network, runs hidden text or runs a file from a temporary folder.
+tags: [attack.persistence, attack.execution, attack.t1546.004]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: environment
+    Variable: PROMPT_COMMAND
+  network:
+    Value|re: '\b(?:curl|wget|ncat|netcat|socat)\s|\bnc\s+-?\w|/dev/(?:tcp|udp)/'
+  hidden:
+    Value|re: '\bbase64\s+(?:-d|-D|--decode)|\bxxd\s+-\w*r|\beval\s+"?\$\(\s*(?:echo|printf)\s'
+  temporary:
+    Value|re: '(?:^|[;&|({]|\b(?:source|sh|bash|exec|nohup)|(?:^|\s)\.)\s*(?:/tmp|/var/tmp|/dev/shm)/'
+  condition: selection and (network or hidden or temporary)
+level: high
+---
+title: Shell History Was Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2034
+status: experimental
+author: NabaSIEM
+description: These settings make a shell forget what is typed. Some people do that for the sake of privacy, and so does somebody who hides.
+tags: [attack.defense-evasion, attack.t1562.003, attack.t1070.003]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: environment
+    Variable: [HISTFILE, HISTSIZE, HISTFILESIZE, HISTIGNORE]
+  condition: selection
+falsepositives: [People who never keep a history, and tools that open a shell of their own]
+level: medium
+---
+title: Shell History Was Wiped
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2035
+status: experimental
+author: NabaSIEM
+description: The file with the commands that somebody typed was emptied or removed, or the newest part of it is gone. A shell itself only cuts off the oldest commands.
+tags: [attack.defense-evasion, attack.t1070.003]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: [history_emptied, history_shortened, history_removed]
+  others:
+    TargetFilename|endswith: [/.python_history, /.mysql_history, /.mariadb_history, /.psql_history, /.sqlite_history, /.rediscli_history, /.node_repl_history]
+  condition: selection and not others
+falsepositives: [Somebody who removed a password that was typed by mistake]
+level: medium
+---
+title: Shell History Leads Nowhere
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2036
+status: experimental
+author: NabaSIEM
+description: The file with the commands that somebody types was replaced by a link to a device or to a temporary folder, so that nothing is kept from now on.
+tags: [attack.defense-evasion, attack.t1070.003, attack.t1562.003]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: history_linked
+    LinkTarget|startswith: [/dev/, /tmp/, /var/tmp/, /run/, /proc/]
+  others:
+    TargetFilename|endswith: [/.python_history, /.mysql_history, /.mariadb_history, /.psql_history, /.sqlite_history, /.rediscli_history, /.node_repl_history]
+  condition: selection and not others
+level: high
+---
+title: History Of A Database Or Script Tool Was Wiped
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2037
+status: experimental
+author: NabaSIEM
+description: Tools such as mysql, psql and python keep what was typed as well. Many people do away with it, because it can hold passwords.
+tags: [attack.defense-evasion, attack.t1070.003]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: [history_emptied, history_shortened, history_removed, history_linked]
+    TargetFilename|endswith: [/.python_history, /.mysql_history, /.mariadb_history, /.psql_history, /.sqlite_history, /.rediscli_history, /.node_repl_history]
+  condition: selection
+falsepositives: [The makers of MySQL advise people to do this]
+level: low

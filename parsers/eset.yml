@@ -1,0 +1,36 @@
+id: eset
+description: What ESET PROTECT reports as JSON over syslog
+match:
+  format: json
+  exists: [event_type, source_uuid]
+  any: [occured, occurred]
+order: 85
+class_uid: 2004
+sensor: true
+logsource: { product: eset, category: antivirus }
+alias:
+  TargetFilename: [object_uri]
+  Signature: [threat_name]
+map:
+  host: [hostname]
+  user: [username, user]
+  src_ip: [source_address, ipv4]
+  dst_ip: [target_address]
+  process: [processname]
+  hash: [hash]
+  message: [threat_name, event, detail]
+finding:
+  id: event_type
+  title: threat_name
+  severity: threat_handled
+  levels: { "true": medium, "false": high, "*": medium }
+by:
+  - field: event_type
+    cases:
+      Threat_Event: { set: { activity: threat_found } }
+      Audit_Event: { class_uid: 6003, set: { activity: configure } }
+  - when: { event_type: Audit_Event, action: "Login attempt" }
+    field: result
+    cases:
+      Success: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "*": { class_uid: 3002, set: { activity: logon, outcome: failure } }

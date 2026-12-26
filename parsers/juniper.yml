@@ -1,0 +1,41 @@
+id: juniper
+description: Juniper SRX firewalls and other Junos devices, as plain text
+match:
+  pattern: { message: '\b(?:RT_FLOW_SESSION_(?:CREATE|CLOSE|DENY)|RT_SCREEN_\w+|IDP_ATTACK_LOG_EVENT\w*|AV_VIRUS_DETECTED\w*|SSHD_LOGIN_FAILED\w*|UI_(?:LOGIN_EVENT|AUTH_EVENT|CMDLINE_READ_LINE|COMMIT|LOAD_EVENT)|WEB_AUTH_(?:FAIL|SUCCESS))\b: ' }
+order: 85
+class_uid: 4001
+sensor: true
+logsource: { product: juniper, category: firewall }
+extract:
+  - field: message
+    pattern: "(?P<junos_event>SSHD_LOGIN_FAILED): Login failed for user '(?P<junos_user>[^']*)' from host '(?P<from_ip>[^']*)'"
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "(?P<junos_event>UI_LOGIN_EVENT): User '(?P<junos_user>[^']*)' login, .*?ssh-connection '(?P<from_ip>[0-9A-Fa-f.:]*)"
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: "(?P<junos_event>UI_CMDLINE_READ_LINE|UI_COMMIT): User '(?P<junos_user>[^']*)'(?:, command '(?P<junos_command>.*?) ?'$)?"
+    set: { activity: command }
+  - field: message
+    pattern: '(?P<junos_event>RT_FLOW_SESSION_DENY): session denied (?P<from_ip>[0-9A-Fa-f.:]+)/(?P<src_port>\d+)->(?P<to_ip>[0-9A-Fa-f.:]+)/(?P<dst_port>\d+)'
+    set: { activity: deny }
+  - field: message
+    pattern: '(?P<junos_event>RT_FLOW_SESSION_CREATE): session created (?P<from_ip>[0-9A-Fa-f.:]+)/(?P<src_port>\d+)->(?P<to_ip>[0-9A-Fa-f.:]+)/(?P<dst_port>\d+)'
+    set: { activity: allow }
+  - field: message
+    pattern: '(?P<junos_event>RT_SCREEN_\w+): (?P<junos_attack>[^!]+)! source: (?P<from_ip>[0-9A-Fa-f.:]+?)(?::(?P<src_port>\d+))?, destination: (?P<to_ip>[0-9A-Fa-f.:]+?)(?::(?P<dst_port>\d+))?,'
+    set: { activity: screen }
+map:
+  host: [host]
+  user: [junos_user]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  cmdline: [junos_command]
+  message: [message]
+finding:
+  id: junos_event
+  title: junos_attack
+  severity: junos_event
+  levels: { "*": low }

@@ -1,0 +1,42 @@
+id: paloalto
+description: Palo Alto Networks firewalls (PAN-OS)
+match:
+  pattern:
+    message: '\d,\d{4}/\d\d/\d\d \d\d:\d\d:\d\d,\w*,(?:TRAFFIC|THREAT|SYSTEM|CONFIG|GLOBALPROTECT),'
+order: 80
+class_uid: 4001
+sensor: true
+logsource: { product: paloalto, category: firewall }
+extract:
+  - field: message
+    pattern: ',(?P<pan_type>THREAT),(?P<pan_subtype>[^,]*),[^,]*,[^,]*,(?P<from_ip>[^,]*),(?P<to_ip>[^,]*),[^,]*,[^,]*,(?P<rule_name>"[^"]*"|[^,]*),(?P<pan_user>[^,]*),[^,]*,(?P<app>[^,]*),(?:[^,]*,){9}(?P<src_port>\d+),(?P<dst_port>\d+),(?:[^,]*,){3}(?P<proto>[^,]*),(?P<pan_action>[^,]*),(?P<pan_object>"[^"]*"|[^,]*),(?P<pan_threat>"[^"]*"|[^,]*),(?P<pan_category>[^,]*),(?P<pan_severity>[a-z]+),'
+  - field: message
+    pattern: ',(?P<pan_type>TRAFFIC),(?P<pan_subtype>[^,]*),[^,]*,[^,]*,(?P<from_ip>[^,]*),(?P<to_ip>[^,]*),[^,]*,[^,]*,(?P<rule_name>"[^"]*"|[^,]*),(?P<pan_user>[^,]*),[^,]*,(?P<app>[^,]*),(?:[^,]*,){9}(?P<src_port>\d+),(?P<dst_port>\d+),(?:[^,]*,){3}(?P<proto>[^,]*),(?P<pan_action>[^,]*),(?P<bytes>\d+),(?P<bytes_out>\d+)'
+  - field: message
+    pattern: "(?i),(?P<pan_type>SYSTEM),(?P<pan_subtype>[^,]*),.*failed authentication for user '(?P<pan_user>[^']*)'.*?From: (?P<from_ip>[0-9a-f.:]+[0-9a-f])"
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "(?i),(?P<pan_type>SYSTEM),(?P<pan_subtype>[^,]*),.*authenticated for user '(?P<pan_user>[^']*)'.*?From: (?P<from_ip>[0-9a-f.:]+[0-9a-f])"
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: ',(?P<pan_type>SYSTEM|CONFIG|GLOBALPROTECT),(?P<pan_subtype>[^,]*),'
+map:
+  host: [host]
+  user: [pan_user]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  activity: [pan_action]
+  message: [message]
+finding:
+  id: pan_subtype
+  title: pan_threat
+  severity: pan_severity
+  levels: { critical: high, high: high, medium: medium, low: low, "*": none }
+by:
+  - field: pan_type
+    cases:
+      TRAFFIC: { service: traffic }
+      THREAT: { service: threat }
+      SYSTEM: { class_uid: 6003, service: system }
+      CONFIG: { class_uid: 6003, service: config }
+      GLOBALPROTECT: { class_uid: 3002, service: globalprotect }

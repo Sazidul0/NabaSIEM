@@ -1,0 +1,16 @@
+id: docker-events
+description: "What happens to containers, from: docker events --format '{{json .}}'"
+match:
+  format: json
+  exists: [Type, Action, Actor.ID, timeNano]
+order: 70
+class_uid: 6001
+logsource: { product: docker, service: events }
+time: [timeNano]
+alias:
+  image: [Actor.Attributes.image]
+  container: [Actor.Attributes.name]
+map:
+  activity: [Action]
+  host: [host]
+  message: [Actor.Attributes.image, Actor.Attributes.name, Actor.ID]

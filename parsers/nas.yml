@@ -1,0 +1,36 @@
+id: nas
+description: Sign-ins and file work on network storage of Synology and QNAP
+match:
+  pattern: { message: 'conn log: Users: |\b[Uu]ser \[[^\]]*\] from \[[^\]]*\] (?:failed to|logged in|signed in)|\bUser \[[^\]]*\] (?:deleted|created) |CIFS client \[' }
+order: 85
+class_uid: 3002
+logsource: { product: nas, service: connection }
+extract:
+  - field: message
+    pattern: '[Uu]ser \[(?P<nas_user>[^\]]*)\] from \[(?P<from_ip>[0-9A-Fa-f.:]+)[^\]]*\] failed to (?:log|sign) in'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '[Uu]ser \[(?P<nas_user>[^\]]*)\] from \[(?P<from_ip>[0-9A-Fa-f.:]+)[^\]]*\] (?:logged|signed) in'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'CIFS client \[(?P<nas_user>[^\]]*)\] from \[(?P<from_ip>[0-9A-Fa-f.:]+)[^\]]*\] accessed the shared folder \[(?P<TargetFilename>[^\]]*)\]'
+    class_uid: 1001
+    set: { activity: open_share }
+  - field: message
+    pattern: 'conn log: Users: (?P<nas_user>.*?), Source IP: (?P<from_ip>[0-9A-Fa-f.:]+), Computer name: .*?, Connection type: (?P<nas_way>.*?), Accessed resources: (?P<TargetFilename>.*), Action: (?P<nas_action>[^,]+)$'
+    class_uid: 1001
+map:
+  host: [host]
+  user: [nas_user]
+  src_ip: [from_ip]
+  message: [message]
+by:
+  - field: nas_action
+    cases:
+      Login OK: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      Login Fail: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      Logout: { class_uid: 3002, set: { activity: logoff } }
+      Delete: { set: { activity: delete } }
+      Rename: { set: { activity: rename } }
+      Write: { set: { activity: write } }
+      Read: { set: { activity: read } }

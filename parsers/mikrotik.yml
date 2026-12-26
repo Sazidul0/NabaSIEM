@@ -1,0 +1,22 @@
+id: mikrotik
+description: Sign-ins and new accounts on MikroTik RouterOS
+match:
+  pattern: { message: '\b(?:login failure for user|user) \S* ?(?:logged (?:in|out) )?from \S+ via (?:winbox|ssh|telnet|web|api|ftp|local|webfig|rest-api)|\buser \S+ added by \S+' }
+order: 130
+class_uid: 3002
+logsource: { product: mikrotik, service: system }
+extract:
+  - field: message
+    pattern: '(?:\d\d:\d\d:\d\d (?P<ros_host>\S+) )?\S+ login failure for user (?P<ros_user>\S*) from (?P<ros_ip>\S+) via (?P<ros_via>[\w-]+)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '(?:\d\d:\d\d:\d\d (?P<ros_host>\S+) )?\S+ user (?P<ros_user>\S+) logged in from (?P<ros_ip>\S+) via (?P<ros_via>[\w-]+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '(?:\d\d:\d\d:\d\d (?P<ros_host>\S+) )?\S+ user (?P<TargetUserName>\S+) added by (?P<ros_user>\S+)'
+    set: { activity: create_user, outcome: success }
+map:
+  host: [ros_host, host]
+  user: [ros_user]
+  src_ip: [ros_ip]
+  message: [message]

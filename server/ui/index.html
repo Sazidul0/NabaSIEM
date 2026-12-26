@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NabaSIEM</title>
+<style>
+:root{--grave:#c8322f;--mid:#f2a600;--low:#257de0;--bg:#f4f5f2;--panel:#fff;--ink:#1c2321;--dim:#5d6864;--line:#d9ddd8;--accent:#0b6b57;--warn:#8a5300;--bad:#a3241c;--sel:#e3eeea;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--grave:#dc3c3d;--mid:#d28e05;--low:#338ced;--bg:#141817;--panel:#1c2220;--ink:#e6ebe8;--dim:#9aa6a1;--line:#303835;--accent:#5cc2a8;--warn:#e0a95a;--bad:#ee857c;--sel:#23332e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+header b{font-size:17px}header small,.dim{color:var(--dim)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs a{padding:5px 12px;border-radius:5px;color:inherit;text-decoration:none}.tabs a:hover{background:var(--sel)}.tabs a[aria-current=true]{background:var(--sel);color:var(--accent);font-weight:600}
+article>.tabs{margin:16px 0 4px;border-bottom:1px solid var(--line);padding-bottom:8px}
+main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);min-height:calc(100vh - 52px)}main.one{grid-template-columns:minmax(0,1fr)}main.one nav{display:none}
+main>nav{border-right:1px solid var(--line);background:var(--panel)}
+main>nav a{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+main>nav a:hover,main>nav a[aria-current=true]{background:var(--sel)}main>nav small{color:var(--dim)}
+.score{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+article{padding:20px 28px;max-width:1180px;min-width:0}h1{font-size:22px;line-height:1.3;margin:0 0 4px;overflow-wrap:anywhere}h2{font-size:16px;margin:26px 0 8px}
+a{color:var(--accent)}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:6px 14px 6px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}td:first-child{white-space:nowrap}td.wrap{white-space:normal}
+code{font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+.high,.critical,.blocked,.failed,.alarm{color:var(--bad)}.medium,.no_telemetry,.empty,.pending,.expired,.approved,.partly{color:var(--warn)}.low,.informational{color:var(--dim)}
+
+.plan{list-style:none;padding:0;margin:0}.plan>li{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:4px 20px;padding:12px 0;border-bottom:1px solid var(--line)}.plan .do{text-align:right}.plan .gone{color:var(--dim)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px}ul{margin:6px 0;padding-left:20px}
+.found{list-style:none;padding:0;margin:0}.found li{display:grid;grid-template-columns:72px 1fr auto;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.found span:first-child{font-weight:600}.found li>*{min-width:0;overflow-wrap:anywhere}
+.tree,.tree ul{list-style:none;margin:0;padding:0}.tree ul{margin-left:9px;padding-left:16px;border-left:1px solid var(--line)}.tree li>div{padding:3px 0}.tree .hit{color:var(--bad);font-weight:600}
+.act{font:inherit;padding:5px 14px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:var(--panel);cursor:pointer}.act.alt{background:none;color:var(--accent)}
+input,select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:inherit;min-width:0}input[type=search]{flex:1 1 320px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}form{display:flex;flex-wrap:wrap;gap:8px}summary{cursor:pointer}details{margin-top:10px}td details{margin:0}details>div,details>table{margin:8px 0 16px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px 40px;margin:18px 0}.tiles b{display:block;font-size:26px;font-weight:650;line-height:1.2}
+.chart{position:relative;max-width:900px}.chart svg{display:block;width:100%;height:auto}.chart text{font-size:12px;fill:var(--dim)}.chart line{stroke:var(--line)}.chart .grave{fill:var(--grave)}.chart .mid{fill:var(--mid)}.chart .low{fill:var(--low)}.chart .hit{fill:var(--ink);opacity:0}.chart .hit.on{opacity:.07}
+.key{display:flex;gap:18px;margin:0 0 6px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.key .grave{background:var(--grave)}.key .mid{background:var(--mid)}.key .low{background:var(--low)}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap}.tip b{margin-right:6px}
+.steps{display:grid;grid-template-columns:max-content minmax(80px,1fr) max-content max-content;gap:6px 14px;align-items:center;max-width:900px}.values{grid-template-columns:minmax(80px,max-content) minmax(80px,1fr) max-content}.values a{overflow-wrap:anywhere}.steps meter{width:100%;height:12px}.steps meter::-webkit-meter-bar{background:var(--sel);border:0;border-radius:4px;height:12px}.steps meter::-webkit-meter-optimum-value{background:var(--low);border-radius:4px}.steps meter::-moz-meter-bar{background:var(--low)}
+.note{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 12px}textarea{font:inherit;width:100%;min-height:64px;padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:inherit}
+#msg:not(:empty){color:var(--bad);flex-basis:100%}.pad{padding:0 16px}.gap{margin:0 6px 4px 0}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}main>nav{border-right:0}main.open>nav{display:none}article{padding:16px}td:first-child{white-space:normal}.found li{grid-template-columns:64px 1fr}.found li a{grid-column:2}.plan>li{grid-template-columns:minmax(0,1fr)}.plan .do{text-align:left}}
+</style>
+<header><b>NabaSIEM</b><nav id="menu" class="tabs" aria-label="Pages"></nav><small id="top"></small><span id="msg" role="status"></span></header>
+<main id="main"><nav id="list" aria-label="Incidents"><div id="items"></div></nav><article id="view"></article></main>
+<script>
+// Log text is hostile. Everything is placed with textContent, never as HTML.
+const $=id=>document.getElementById(id);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n==='on'?e.addEventListener(v[0],v[1]):v!=null&&e.setAttribute(n,v);for(const x of k)if(x!=null)e.append(x);return e};
+const when=ms=>ms?new Date(ms).toLocaleString():'',clock=ms=>new Date(ms).toLocaleTimeString();
+const size=n=>n<1e6?Math.ceil(n/1e3)+' kB':(n/1e6).toFixed(0)+' MB',many=(n,w)=>`${n} ${w}${n===1?'':'s'}`,dim=(...k)=>el('p',{class:'dim'},...k);
+const short=t=>t.length>300?t.slice(0,300)+'…':t;
+const to=(...p)=>'#/'+p.map(encodeURIComponent).join('/'),find=q=>to('search',q),base=p=>p.split(/[\\/]/).pop();
+let token=sessionStorage.getItem('naba')||'',role='',me='',dfir=false,turn=0,shown=0,used=Date.now();const pick={status:'open',sort:'',q:'',owner:''};
+async function call(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+ if(!r.ok){const j=await r.json().catch(()=>({error:'Unexpected reply from the server'}));if(r.status===401)signIn();throw new Error(j.error)}return r}
+const api=async(p,b)=>(await call(p,b)).json().catch(()=>{throw new Error('Unexpected reply from the server')});
+const save=(text,path,name)=>el('button',{class:'act alt gap',on:['click',guard(async()=>{const b=await(await call(path)).blob(),l=el('a',{href:URL.createObjectURL(b),download:name});l.click();setTimeout(()=>URL.revokeObjectURL(l.href),1e4)})]},text);
+const guard=f=>async(...a)=>{try{$('msg').textContent='';await f(...a)}catch(e){$('msg').textContent=e.message}};
+const put=(...k)=>$('view').replaceChildren(...k.filter(x=>x!=null));
+function signOut(){if(token)fetch('/api/session/end',{method:'POST',headers:{Authorization:'Bearer '+token}}).catch(()=>{});token='';sessionStorage.removeItem('naba');signIn()}
+function enter(t){token=t;sessionStorage.setItem('naba',t);refresh();go()}
+// Trades a token, a code or a ticket for a session of some hours. The token itself is not kept.
+async function knock(body,key){const r=await fetch('/api/signin',{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify(body)}),j=await r.json().catch(()=>({error:'Unexpected reply from the server'}));if(!r.ok&&!j.need)throw new Error(j.error);return j}
+function picture(rows){const n=rows.length+8,c=el('canvas',{width:n*5,height:n*5,role:'img','aria-label':'Picture for the app on your phone'}),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,n*5,n*5);g.fillStyle='#000';rows.forEach((r,y)=>[...r].forEach((b,x)=>{if(b==='1')g.fillRect((x+4)*5,(y+4)*5,5,5)}));return c}
+const codeForm=(done)=>{const i=el('input',{inputmode:'numeric',autocomplete:'one-time-code',maxlength:'7',placeholder:'123456','aria-label':'Code of six digits',size:'10'});return el('form',{on:['submit',guard(async e=>{e.preventDefault();const v=i.value;i.value='';await done(v)})]},i,el('button',{class:'act'},'Go on'))};
+const enrol=j=>[el('p',{},'Scan this with an app for codes on your phone, such as the one that you use for other accounts. Then type in the six digits that it shows.'),picture(j.qr),dim('Or type in this key there: ',el('code',{},j.secret.replace(/(.{4})/g,'$1 ')))];
+// Nobody at the screen for half an hour: whoever comes next has to sign in.
+for(const n of['pointerdown','keydown'])addEventListener(n,()=>{used=Date.now()},{passive:true});
+setInterval(()=>{if(token&&Date.now()-used>18e5)signOut()},3e4);
+async function signIn(){role='';token='';const i=el('input',{type:'password',placeholder:'Analyst or approver token','aria-label':'Token',size:'40'});$('menu').replaceChildren();$('items').replaceChildren();$('top').textContent='';$('main').className='one';
+ const next=key=>async code=>{const j=await knock({code},key);if(j.token)return enter(j.token);if(j.wrong)throw new Error(j.error);put(el('h1',{},j.need==='enrol'?'Set up a second factor':'One more step'),...(j.need==='enrol'?enrol(j):[dim('Type in the code that the app on your phone shows.')]),codeForm(next(key)));$('view').querySelector('input').focus()};
+ const ways=await fetch('/api/signin').then(r=>r.json()).catch(()=>({tokens:true}));if(token)return;
+ put(el('h1',{},'Sign in'),ways.company?el('p',{},el('button',{class:'act',on:['click',()=>{location.href='/auth/start'}]},'Sign in through your company')):null,ways.tokens?el('form',{on:['submit',guard(async e=>{e.preventDefault();const k=i.value.trim();i.value='';await next(k)('')})]},i,el('button',{class:'act'+(ways.company?' alt':'')},'Sign in')):null)}
+const table=(heads,rows,wrap)=>el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},...heads.map(h=>el('th',{},h)))),el('tbody',{},...rows.map(r=>el('tr',{},...r.map(c=>el('td',{class:wrap?'wrap':null},c)))))));
+const route=()=>location.hash.replace(/^#\/?/,'').split('/').map(x=>{try{return decodeURIComponent(x)}catch{return x}});
+
+// The list and the numbers on top stay fresh. The page being read is left alone.
+const some=async from=>{const r=await call(`/api/incidents?status=${pick.status}&sort=${pick.sort}&owner=${pick.owner}&q=${encodeURIComponent(pick.q)}&offset=${from}`);return[await r.json(),+r.headers.get('x-total-count')]};
+const refresh=guard(async()=>{if(!token)return signIn();const[s,[l,total],g]=await Promise.all([api('/api/stats'),some(0),api('/api/agents')]);for(let at=200;at<shown&&at<total;at+=200)l.push(...(await some(at))[0]);role=s.you.role;me=s.you.name;dfir=s.dfir;const sick=[s.disk_full&&'The disk of the server is almost full. No new events are taken in until there is room.',s.stuck.length&&`A part of the server hangs (${s.stuck.join(', ')}). Look at its log.`,s.backlog_mb&&`More events come in than can be stored. The newest are not checked yet: ${s.backlog_mb} MB are waiting, stored is what came until ${s.newest_event?when(s.newest_event):'the last start'}.`,s.skipped_rules&&`${s.skipped_rules} detection rules cannot be used. The log of the server names them at each start.`].filter(Boolean);if(sick.length)$('msg').textContent=sick.join(' ');
+ $('top').textContent=`${many(s.open_incidents,'open incident')}, ${many(s.events_today,'event')} today, ${s.pending_actions} waiting for approval, ${s.in_force?many(s.in_force,'measure')+' in force, ':''}${s.tokens_today} of ${s.token_budget} AI tokens used`;
+ const[page,id]=route(),bad=g.filter(a=>a.state!=='ok').length;
+ $('menu').replaceChildren(...[['','Incidents'],['overview','Overview'],['search','Search'],['charts','Charts'],['machines','Machines'],['weaknesses','Weaknesses'],['settings','Settings'],['threats','Threat lists'],['agents','Agents'+(bad?` (${bad} need${bad===1?'s':''} attention)`:'')],['records','Records']].map(([p,t])=>el('a',{href:to(p),'aria-current':String(p===(page==='incident'?'':page==='machine'?'machines':page==='exceptions'?'overview':page))},t)),el('a',{href:to('account'),'aria-current':String(page==='account')},s.you.name),el('button',{class:'act alt',on:['click',signOut]},'Sign out'));
+ if(!$('pick'))$('list').prepend(el('form',{id:'pick',class:'pad gap',on:['submit',e=>{e.preventDefault();shown=0;refresh()}]},
+  el('select',{'aria-label':'Which incidents',on:['change',e=>{[pick.status,pick.sort,pick.owner]=e.target.value.split(' ');shown=0;refresh()}]},...[['open  ','Open, highest score first'],['open new ','Open, newest first'],['open  me','Open, mine'],['open  nobody','Open, nobody works on it'],['closed new ','Closed'],['merged new ','Joined with others']].map(([v,t])=>el('option',{value:v},t))),
+  el('input',{type:'search',placeholder:'Name, address or title','aria-label':'Only incidents with',on:['input',e=>{pick.q=e.target.value}]})));
+ $('items').replaceChildren(...l.map(i=>el('a',{href:to('incident',i.id),'aria-current':String(page==='incident'&&+id===i.id)},el('span',{class:'score'},String(i.score)),
+  el('span',{},i.title,el('br'),el('small',{},(i.about?i.about+', ':'')+`${many(i.rules,'rule')}, ${many(i.events,'event')}`+(i.pending?`, ${i.pending} to approve`:'')+(i.owner?`. ${i.owner} works on it`:''))))));
+ $('items').append(el('p',{class:'dim pad'},!l.length?'No such incidents.':l.length<total?`${l.length} of ${total} shown. `:'',l.length<total?el('button',{class:'act alt',on:['click',()=>{shown=l.length+200;refresh()}]},'Show more'):''))});
+
+const go=guard(async()=>{if(!token)return signIn();const[page,a,b,c]=route(),mine=++turn,list=page===''||page==='incident';
+ $('main').className=!list?'one':page?'open':'';
+ const f={'' :()=>[dim('Choose an incident.')],incident:()=>incident(+a,b||'overview'),search:()=>search(a||'',+b||24,+c||0),event:()=>around(a,b||'overview'),machines,machine:()=>machine(a),weaknesses:()=>weaknesses(a||''),settings,threats:()=>threats(a||''),account,agents,records,overview:()=>overview(+a||30),exceptions,charts:()=>charts(a||'')}[page];
+ if(!f)return put(dim('There is no such page.'));
+ const slow=setTimeout(()=>mine===turn&&put(dim('Looking through the logs…')),300);
+ try{const out=await f();if(mine===turn)put(...out.flat(3))}finally{clearTimeout(slow)}});
+
+const levels={critical:'Critical',high:'High',medium:'Medium',low:'Low',informational:'Info'};
+const findings=c=>c.findings.length?el('ul',{class:'found'},...c.findings.map(f=>el('li',{},el('span',{class:f.level},levels[f.level]||f.level),el('span',{},f.text),
+  f.search?el('a',{href:find(f.search)},'Show events'):f.evidence[0]?el('a',{href:to('event',f.evidence[0])},'Show event'):el('span')))):dim('The logs show nothing beyond the alerts themselves.');
+const isIp=t=>/^[\d.]+$|:.*:/.test(t),place=t=>isIp(t)?el('a',{href:find(`ip:"${t}"`)},t):el('a',{href:to('machine',t)},t);
+const path=c=>c.route.length?[el('h2',{},'The way it took'),table(['Time','From','To','How'],c.route.map(h=>[el('a',{href:to('event',h.event)},when(h.time)),place(h.from),place(h.to),h.how]))]:[];
+const gaps=c=>c.gaps.length?[el('h2',{},'What this cannot tell'),el('ul',{},...c.gaps.map(g=>el('li',{},g)))]:[];
+function programs(c){const kids=new Map();c.processes.forEach((p,i)=>{const k=p.parent??-1;kids.set(k,[...(kids.get(k)||[]),i])});
+ const branch=(at,deep)=>el('ul',{class:deep?null:'tree'},...(kids.get(at)||[]).sort((a,b)=>c.processes[a].start-c.processes[b].start).map(i=>{const p=c.processes[i],did=[p.connections&&many(p.connections,'connection'),p.files&&many(p.files,'file')].filter(Boolean).join(', ');
+  return el('li',{},el('div',{},el('a',{class:p.alerted?'hit':null,href:to('event',p.event),title:p.image},base(p.image)||'unknown program'),' ',el('small',{class:'dim'},[clock(p.start),p.user,'process '+p.pid,did,at<0?'on '+p.host:''].filter(Boolean).join(', ')),el('br'),
+   el('code',{},p.cmdline.length>400?p.cmdline.slice(0,400)+'…':p.cmdline)),kids.has(i)&&deep<60?branch(i,deep+1):null)}));
+ return c.processes.length?[dim('Red names were part of an alert. Each program stands below the one that started it.'),branch(-1,0)]:[dim('No program could be tied to this. That needs an agent with programs switched on, Sysmon, or audit logs.')]}
+const timeline=c=>c.timeline.length?[table(['Time','Machine','What happened'],c.timeline.map(m=>[m.event?el('a',{href:to('event',m.event)},when(m.time)):when(m.time),m.host,
+  el('span',{class:m.level},m.text.length>500?m.text.slice(0,500)+'…':m.text,m.count>1?el('small',{class:'dim'},` (${m.count} times until ${clock(m.until)})`):null)]))]:[dim('Nothing was recorded.')];
+const seen=c=>c.seen.length?[table(['What','','First seen','Machines','Hours with activity'],c.seen.map(s=>[s.kind,el('a',{href:find((s.kind==='program'?'process':s.kind)+':"'+s.value+'"')},s.value),when(s.first),String(s.hosts),String(s.hours)]))]:[dim('Nothing to compare.')];
+const tabs=(at,now,all)=>el('nav',{class:'tabs','aria-label':'Parts'},...all.map(([k,t])=>el('a',{href:to(...at,k),'aria-current':String(k===now)},t)));
+const raw=e=>[when(e.time),el('span',{},e.source,...(e.origin?[el('br'),el('small',{class:'dim'},e.origin.host+' '+e.origin.path)]:[]),...(e.sender?[el('br'),el('small',{class:'dim'},'from '+e.sender)]:[]),el('br'),el('a',{href:to('event',e.id)},'Look around')),el('code',{},e.raw)];
+
+// A local account carries its machine in the name.
+const local=(e,all)=>{const i=e.value.lastIndexOf('@'),h=e.value.slice(i+1);return e.kind==='user'&&i>0&&all.some(x=>x.kind==='host'&&x.value===h)?`user:"${e.value.slice(0,i)}" host:"${h}"`:`${e.kind}:"${e.value}"`};
+async function incident(id,tab){const d=await api('/api/incidents/'+id),r=d.review,at=['incident',id],out=[el('h1',{},d.title),
+  dim(`Score ${d.score}. ${when(d.first_seen)} to ${when(d.last_seen)}. `,...d.entities.flatMap((e,i)=>[i?', ':'',el('a',{href:e.kind==='host'?to('machine',e.value):find(local(e,d.entities))},e.value),e.linking?'':' (shared)'])),
+  d.merged_into?dim('This was joined with ',el('a',{href:to('incident',d.merged_into)},'incident '+d.merged_into),'. Its evidence and measures are there.'):null,
+  d.merged.length?dim('Joined into this: ',...d.merged.flatMap((n,i)=>[i?', ':'',el('a',{href:to('incident',n)},'incident '+n)])):null,
+  d.related.length?dim('May belong together: ',...d.related.flatMap((x,i)=>[i?', ':'',el('a',{href:to('incident',x.id)},'incident '+x.id),` (${x.reason})`])):null,
+  tabs(at,tab,[['overview','Overview'],['response','Response'],['programs','Programs'],['timeline','Timeline'],dfir||d.exhibits.length?['state','Forensics']:null,['seen','Seen before'],['evidence','Evidence']].filter(Boolean))];
+ if(tab==='response')return[out,await response(d)];if(tab==='state')return[out,pictures(d)];
+ if(tab==='evidence'){out.push(el('h2',{},'What fired'),table(['First seen','Rule','Severity','Events',''],d.alerts.map(a=>[when(a.first_seen),el('span',{},a.title,el('br'),el('small',{class:'dim'},a.author?'Rule by '+a.author:a.rule_id)),el('span',{class:a.level},levels[a.level]||a.level),String(a.count),role==='approver'?leaveOut(a):''])),d.alerts_in_all>d.alerts.length?dim(`These are the ${d.alerts.length} most serious of ${d.alerts_in_all} alerts.`):null);
+  if(r)out.push(el('h2',{},'What we checked'),table(['Question','Result'],r.checks.map(c=>[c.question,el('span',{class:c.status},c.status==='found'?`${c.count>=1000?'1000+':c.count} found`:c.status==='empty'?'Nothing recorded. This is not proof of safety.':'No data source is reporting this.')]),true));
+  out.push(el('h2',{},'Original records'),table(['Time','Source','Record'],d.events.map(raw)));return out}
+ const c=await api(`/api/incidents/${id}/investigation`);
+ if(tab==='programs')return[out,programs(c)];if(tab==='timeline')return[out,dfir?wholeLine(id):timeline(c)];if(tab==='seen')return[out,seen(c)];
+ const ev=Object.fromEntries(d.events.map(e=>[e.id,e]));
+ if(!d.merged_into)out.push(owns(d));
+ if(d.before.latest.length)out.push(el('h2',{},'Decided before'),el('ul',{},...d.before.latest.map(b=>el('li',{},el('a',{href:to('incident',b.id)},'Incident '+b.id),`: ${{true_positive:'real attack',false_positive:'false alarm',benign_expected:'expected activity'}[b.disposition]||b.disposition}, ${b.same?'with exactly the same':'the same rules, but other machines, people or deeds'}. ${b.closed_by}, ${when(b.closed)}${b.note?': '+b.note:''}`))));
+ if(r)out.push(el('h2',{},r.mode==='rules'?'Recommendation from fixed rules':'Recommendation from AI ('+r.model+')'),el('div',{class:'box'},el('b',{},r.verdict.verdict.replace('_',' ')),el('p',{},r.verdict.summary),
+   el('ul',{},...r.verdict.reasons.map(x=>el('li',{},x.claim+' ',el('small',{class:'dim'},...x.evidence.map(k=>ev[r.evidence[k]]?el('a',{class:'gap',href:to('event',r.evidence[k])},when(ev[r.evidence[k]].time)):k+' '))))),
+   ...r.problems.map(p=>el('p',{class:'medium'},p)),...r.verdict.missing.map(p=>dim(p)),el('small',{class:'dim'},many(r.in_tokens+r.out_tokens,'token'))));
+ else out.push(d.review_due?dim('Review due '+when(d.review_due)+', once related alerts have had time to arrive.'):null);
+ out.push(path(c),el('h2',{},'What happened'),findings(c),gaps(c),el('h2',{},'Actions'),el('p',{},el('a',{href:to(...at,'response')},'Open the response plan')));
+ if(d.actions.length)out.push(table(['Action','Impact','Status','Reason',''],d.actions.map(a=>[el('span',{},a.action.replace(/_/g,' ')+' '+a.target,a.details?el('small',{class:'dim'},el('br'),a.details):null),a.impact,el('span',{class:a.status},states2(a)),a.reason,
+  a.status==='pending'&&role==='approver'?el('span',{},...[['approve','Approve'],['deny','Deny']].map(([k,t],i)=>button(t,`/api/actions/${a.id}/${k}`,{},i))):a.status==='pending'?'Needs an approver':a.status==='approved'&&role==='approver'?takeBack(a):''])));
+ else out.push(dim('None suggested.'));
+ if(!d.merged_into||d.notes.length)out.push(notes(d));
+ out.push(el('h2',{},'Hand over'),save('Download the report',`/api/incidents/${id}/report`,`incident-${id}.md`),dfir?save('Download everything as a signed package',`/api/incidents/${id}/package`,`incident-${id}.zip`):null);
+ if(d.status==='open'){const s=el('select',{'aria-label':'Outcome'},...[['true_positive','Real attack'],['false_positive','False alarm'],['benign_expected','Expected activity']].map(([v,t])=>el('option',{value:v},t))),n=el('input',{placeholder:'Note','aria-label':'Note',size:'40'});
+  out.push(el('h2',{},'Close this incident'),el('form',{on:['submit',guard(async e=>{e.preventDefault();await api(`/api/incidents/${id}/close`,{disposition:s.value,note:n.value,seen:d.seen});location.hash='#/';refresh()})]},s,n,el('button',{class:'act'},'Close incident')))}
+ if(d.status==='closed')out.push(el('h2',{},'Closed'),dim(`${d.closed_by} closed this as ${(d.disposition||'').replace(/_/g,' ')}${d.note?': '+d.note:''}.`),button('Open it again',`/api/incidents/${id}/reopen`,{},1));
+ return out}
+
+// Sends a decision, then shows the page as it is afterwards.
+const button=(text,path,body,quiet,sure)=>el('button',{class:'act gap'+(quiet?' alt':''),on:['click',guard(async()=>{if(sure&&!confirm(sure))return;const x=await api(path,body);await go();await refresh();$('msg').textContent=x.result})]},text);
+const takeBack=a=>button('Take back',`/api/actions/${a.id}/withdraw`,{},1,'Take this back? An agent that is at it already may still finish it.');
+// Others who carry out measures, beyond the agents.
+const by=h=>h[0]!=='@'?el('a',{href:to('machine',h)},h):el('a',{href:to('agents')},h==='@firewalls'?'Block list for firewalls':h.slice(1));
+const progress={open:'To decide',pending:'Waits for approval',approved:'On its way',done:'Done',partly:'Done on some machines',failed:'Did not work',denied:'Refused by a person',expired:'Nobody decided in time',blocked:'Not allowed by policy',undone:'Undone',ended:'Ended when its time was up',skipped:'Skipped',waiting:'Watching',alarm:'Look at this',cancelled:'Cancelled'};
+const states2=a=>a.status==='approved'&&a.by_hand?'To be done by hand':progress[a.status]||a.status;
+const phases={evidence:'1. Record evidence',contain:'2. Contain',eradicate:'3. Clean up',recover:'4. Recover',learn:'5. Learn'};
+const sources=c=>el('small',{class:'dim'},...c.evidence.map(e=>el('a',{class:'gap',href:to('event',e)},'record '+e)),...c.state.map(t=>el('span',{class:'gap',title:t},'forensics')));
+const basis=b=>!b||!b.records?'':` for ${many(b.records,'log record')}${b.evidence_bytes?' and '+size(b.evidence_bytes)+' of evidence':''}.${b.looked_up.length?' Looked up: '+b.looked_up.join('; ')+'.':''}`;
+let peek=0;
+async function response(d){const r=await api(`/api/incidents/${d.id}/response`),st=r.study.latest,acts=Object.fromEntries(d.actions.map(a=>[a.id,a])),path=`/api/incidents/${d.id}/steps`,boss=role==='approver',live=d.status==='open',out=[];
+ const hands=r.responders.map(x=>`${x.host} can: ${x.can.map(v=>v.replace(/_/g,' ')).join(', ')||'nothing'}`);
+ if(r.in_force.length)out.push(el('h2',{},'In force right now'),table(['Machine','Measure','Since','Until',''],r.in_force.map(f=>[by(f.host),f.verb.replace(/_/g,' ')+' '+(f.verb==='isolate_host'?'':f.target),when(f.since),f.until?when(f.until):'Undone',f.undoing?'Being undone':boss?button('Undo',`/api/actions/${f.action}/undo`,{},1):''])));
+ out.push(el('h2',{},'Explanation'));
+ if(st){const s=st.study,by=st.mode==='rules'?'Put together by fixed rules.':`Written by ${st.model}. Every claim whose source could not be checked was removed.`;
+  out.push(el('div',{class:'box'},el('ol',{},...s.story.map(c=>el('li',{},c.text+' ',sources(c)))),el('b',{},'Possible explanations'),el('ul',{},...s.hypotheses.map(h=>el('li',{},`${h.text}. Likelihood ${h.likelihood}. `,h.speaks_for.evidence.length+h.speaks_for.state.length?el('span',{},'For: ',sources(h.speaks_for)):null,h.speaks_against.evidence.length+h.speaks_against.state.length?el('span',{},' Against: ',sources(h.speaks_against)):null))),
+   s.questions.length?el('div',{},el('b',{},'Find out next'),el('ul',{},...s.questions.map(q=>el('li',{},q)))):null,...st.problems.map(p=>el('p',{class:'medium'},p)),el('small',{class:'dim'},`${by} ${when(st.finished)}, ${many(st.in_tokens+st.out_tokens,'token')}`+basis(s.basis))))}
+ else out.push(dim('Nobody asked for one yet.'));
+ out.push(r.study.failed?dim('The last explanation failed: '+r.study.failed):null,r.study.waiting?dim('An explanation is being written.'):el('p',{},button(st?'Explain again':'Explain this incident',`/api/incidents/${d.id}/study`,{},1)));
+ const picked=new Map(st&&st.mode!=='rules'?st.study.steps.map(s=>[s.key,s]):[]);
+ const work=s=>{const a=acts[s.action],k={key:s.key,mark:s.mark},reads=s.ask&&{collect_evidence:'Record',examine_host:'Examine'}[s.ask.action],low=!!reads,again=['open','denied','expired','failed','undone','ended','skipped','cancelled'].includes(s.state);
+  if(!live)return[];
+  if(s.undoes)return boss?[button('Do it',path,{...k,do:'approve'},1,s.title+'?')]:['Needs an approver'];
+  if(s.key==='watch')return[];
+  if(s.state==='pending')return boss?[button('Approve',`/api/actions/${s.action}/approve`,{}),button('Deny',`/api/actions/${s.action}/deny`,{},1)]:['Needs an approver'];
+  if(s.state==='approved')return a&&a.by_hand?[button('It is done',`/api/actions/${s.action}/done`,{}),button('Did not work',`/api/actions/${s.action}/failed`,{},1)]:boss&&s.action?[takeBack({id:s.action})]:[];
+  if(s.ask&&(again||(low&&s.state==='done')))return[low?button(s.state==='done'?reads+' again':reads,path,{...k,do:'approve'},s.state==='done'):boss?button(['undone','ended'].includes(s.state)?'Do it again':'Approve and do it',path,{...k,do:'approve'},!s.advised||s.state!=='open',s.title+'? '+s.details+'. '+s.cost+'.'):button('Ask for approval',path,{...k,do:'request'},!s.advised),s.state==='open'&&!low?button('Skip',path,{...k,do:'skip'},1):null].filter(Boolean);
+  if(!s.ask)return s.state==='open'?[button('Done',path,{...k,do:'done'}),button('Skip',path,{...k,do:'skip'},1)]:[button('Open again',path,{...k,do:'open'},1)];
+  return[]};
+ out.push(el('h2',{},'Plan'),dim(hands.length?'The agent on '+hands.join('. The agent on ')+'.':'No agent on these machines takes orders, so every step is work for a person. The README explains how to allow it.'));
+ for(const[p,t]of Object.entries(phases)){const all=r.steps.filter(s=>s.phase===p);if(!all.length)continue;
+  out.push(el('h2',{},t),el('ul',{class:'plan'},...all.map(s=>{const a=acts[s.action],over=['done','skipped'].includes(s.state),pick=picked.get(s.key),orders=(a&&a.orders||[]).filter((o,i,l)=>(o.text||o.state==='open')&&!l.slice(0,i).some(x=>x.host===o.host&&x.text===o.text));
+   return el('li',{},el('div',{class:over?'gone':null},el('b',{},s.title),s.advised?null:el('small',{class:'dim'},' (weigh this)'),pick?el('small',{},s.advised?` The AI agrees (${pick.votes} of 3 answers). `:` The AI would do this (${pick.votes} of 3 answers), the rules leave it to you. `,pick.evidence.length+pick.state.length?sources(pick):null):null,el('br'),el('span',{},s.why,s.why.endsWith('.')?'':'.'),
+     s.state==='pending'&&a?el('div',{},el('small',{},'Waiting to be approved: '+a.details+'.')):s.details&&!over?el('div',{},el('small',{},'Would be ordered: '+s.details+'.')):null,
+     s.cost?el('div',{},el('small',{class:'dim'},`${s.cost}. ${s.undo}.`)):null,s.evidence.length?el('div',{},sources({evidence:s.evidence.slice(0,5),state:[]})):null,
+     ...orders.map(o=>el('div',{},el('small',{class:o.state==='failed'?'high':''},by(o.host),`: ${o.text||(o.host[0]==='@'?'waiting until it is fetched or taken':'waiting for the agent')}`))),a&&a.by_hand&&a.result?el('div',{},el('small',{},a.result)):null,s.note?el('div',{},el('small',{},s.note)):null),
+    el('div',{class:'do'},el('div',{class:s.state},s.undoes?'Possible now':a?states2({...a,status:s.state}):progress[s.state]||s.state),...work(s)))})))}
+ // Looks again by itself while an agent is at work.
+ clearTimeout(peek);if(r.study.waiting||d.actions.some(a=>a.orders.some(o=>o.state==='open')))peek=setTimeout(()=>{const[x,y,z]=route();if(x==='incident'&&+y===d.id&&z==='response')go()},4000);
+ return out}
+
+// What agents recorded on the machines, and what stood out in it.
+const titles={snapshot:'State of ',examination:'Examination of ',file:'A file from ',memory:'Memory of a program on '};
+function pictures(d){if(!d.exhibits.length)return[dim('Nothing was recorded yet. The response plan has a step for it.')];
+ return[dim('Each piece is kept unchanged. Its fingerprint is in the audit log, and it is checked each time it is opened. The package holds all of it with the timeline, the plan and a signature. The program nabasiem verify checks it anywhere.'),el('p',{},dfir?save('Download the package',`/api/incidents/${d.id}/package`,`incident-${d.id}.zip`):null),...d.exhibits.slice().reverse().flatMap(x=>{const full=el('div'),y=x.summary||{},open=x.kind==='snapshot'||x.kind==='examination';
+  return[el('h2',{},titles[x.kind]+x.host),dim(`${when(x.received)}, ${size(x.size)}, SHA-256 `,el('code',{},x.sha256)),x.name?el('p',{},el('code',{},x.name)):null,...about(x,y),
+   x.clues.length?el('ul',{class:'found'},...x.clues.map(c=>el('li',{},el('span',{class:c.level},levels[c.level]||c.level),el('span',{},c.text),c.ask?el('a',{href:to('incident',d.id,'response')},'In the plan'):el('span')))):x.kind==='memory'?null:dim('Nothing stood out.'),
+   y.removed?dim(`Deleted on ${when(y.removed)}, because its time was up. The fingerprint stays in the audit log.`):el('p',{},open?el('button',{class:'act alt gap',on:['click',guard(async()=>x.kind==='examination'?full.replaceChildren(rowsOf(x)):full.replaceChildren(...whole((await api('/api/exhibits/'+x.id)).contents)))]},'Show everything'):null,
+    save('Download, packed with zstd',`/api/exhibits/${x.id}/file`,x.sha256+'.zst')),full]})]}
+// What was looked at and how far, so that silence is not taken for proof.
+const about=(x,y)=>x.kind!=='examination'||!y.parts?[]:[dim(`Looks back to ${when(y.since)}.${y.lines?` ${many(y.lines,'old log line')} from ${when(y.lines_from)} on ran through today's rules.`:''}`),...y.parts.filter(p=>p.short).map(p=>el('p',{class:'medium'},`${p.part.replace(/_/g,' ')}: ${p.short}`))];
+// Pages of something long, with words to search for. `load` gets the words and the place to go on from.
+function pages(load,label,...more){const box=el('div'),q=el('input',{type:'search',placeholder:label,'aria-label':label}),show=guard(async(from=0)=>{const r=await load(q.value,from),n=r.rows.childNodes.length?r.count:0;
+  box.replaceChildren(dim(r.total?`${from+1} to ${from+n} of ${r.total}`:'Nothing matches.'),r.rows,el('p',{},from?button2('Earlier page',()=>show(Math.max(0,from-r.size))):null,from+n<r.total?button2('Next page',()=>show(from+n)):null))});
+ show();return el('div',{},el('form',{on:['submit',e=>{e.preventDefault();show()}]},q,...more,el('button',{class:'act alt'},'Search')),box)}
+const button2=(t,f)=>el('button',{class:'act alt gap',on:['click',f]},t),choice=(label,all)=>el('select',{'aria-label':label},...all.map(([k,t])=>el('option',{value:k},t)));
+function rowsOf(x){const part=choice('Part',[['','All parts'],...(x.summary.parts||[]).filter(p=>p.rows).map(p=>[p.part,`${p.part.replace(/_/g,' ')} (${p.rows})`])]);
+ return pages(async(q,from)=>{const c=(await api(`/api/exhibits/${x.id}?part=${encodeURIComponent(part.value)}&q=${encodeURIComponent(q)}&offset=${from}`)).contents;return{rows:part.value&&flat(c.rows)?grid(c.rows):table(part.value?['What was found']:['Part','What was found'],c.rows.map(({in:p,...r})=>[...(part.value?[]:[(p||'').replace(/_/g,' ')]),el('span',{},...Object.entries(r).filter(([,v])=>v!=null&&v!==''&&!(Array.isArray(v)&&!v.length)).flatMap(([k,v])=>[el('small',{class:'dim'},k.replace(/_/g,' ')+' '),el('code',{},v>1e11&&v<1e13?when(v):short(cell(v))),'  ']))])),count:c.rows.length,total:c.total,size:1000}},'Words that must all be there',part)}
+// Live logs, old logs, traces on the machines, alerts and what people did, in one line of time.
+function wholeLine(id){const src=choice('Source',[['','All sources'],['alert','Alerts'],['log','Live logs'],['old log','Old logs from the machines'],['state','Recorded state'],['examination','Traces on the machines'],['response','What people did']]),url=(q,x)=>`/api/incidents/${id}/timeline?source=${encodeURIComponent(src.value)}&q=${encodeURIComponent(q)}${x}`;
+ return[pages(async(q,from)=>{const r=await api(url(q,'&offset='+from));return{rows:table(['Time','Machine','Source','What happened'],r.entries.map(e=>[e.source==='log'?el('a',{href:to('event',e.ref)},when(e.time)):when(e.time),e.host,e.source,el('span',{class:e.level||null},el('small',{class:'dim'},e.what+' '),short(e.text),e.again?el('small',{class:'dim'},` (${e.again[0]} times until ${when(e.again[1])})`):null)])),count:r.entries.length,total:r.total,size:1000}},'Words that must all be there',src),
+  el('p',{},save('Download as CSV',url('','&format=csv'),`incident-${id}-timeline.csv`),save('Download for Timesketch',url('','&format=jsonl'),`incident-${id}-timeline.jsonl`))]}
+const cell=v=>v==null?'':typeof v==='object'?JSON.stringify(v):String(v);
+const flat=rows=>rows.length&&rows.every(r=>Object.keys(r).length<8&&!Object.values(r).some(v=>v&&typeof v==='object'));
+const grid=rows=>{const keys=[...new Set(rows.slice(0,200).flatMap(r=>Object.keys(r)))];return table(keys,rows.map(r=>keys.map(k=>r[k]>1e11&&r[k]<1e13?when(r[k]):el('code',{},short(cell(r[k]))))))};
+function whole(v){const t=p=>{if(Array.isArray(p)){const rows=p.slice(0,2000);if(rows.length&&typeof rows[0]==='object')return grid(rows);return el('code',{},rows.map(cell).join('\n'))}
+  return p&&typeof p==='object'?table(['Name','Value'],Object.entries(p).slice(0,2000).map(([k,x])=>[k,x&&typeof x==='object'?t(x):el('code',{},cell(x))]),true):el('code',{},cell(p))};
+ return[dim(`Taken ${when(v.taken)} in ${(v.took_ms/1000).toFixed(1)} s on ${v.os}.`),...(v.missing||[]).map(([p,w])=>el('p',{class:'medium'},`${p.replace(/_/g,' ')}: ${w}`)),
+  ...(v.order||[]).filter(([k])=>v.parts[k]).map(([k])=>{const n=Array.isArray(v.parts[k])?v.parts[k].length:Object.keys(v.parts[k]).length,b=el('details',{},el('summary',{},el('b',{},k.replace(/_/g,' ')),' ',el('small',{class:'dim'},String(n))));
+   b.addEventListener('toggle',()=>{if(b.open&&b.childNodes.length===1)b.append(t(v.parts[k]))});return b})]}
+
+// The same questions as for an incident, asked about a single event.
+async function around(id,tab){const c=await api(`/api/events/${encodeURIComponent(id)}/investigation`),out=[el('h1',{},'Around one event'),dim(`${when(c.from)} to ${when(c.to)}`),tabs(['event',id],tab,[['overview','Overview'],['programs','Programs'],['timeline','Timeline'],['seen','Seen before'],['record','Record']])];
+ if(tab==='record'){const x=await api('/api/events/'+encodeURIComponent(id));return[out,el('h2',{},x.source),table(['Field','Value'],fields(x)),el('h2',{},'Original record'),el('code',{},x.raw)].flat()}
+ return[out,tab==='programs'?programs(c):tab==='timeline'?timeline(c):tab==='seen'?seen(c):[path(c),el('h2',{},'What happened'),findings(c),gaps(c)]]}
+const fields=e=>[['Time',when(e.time)],['Received',when(e.received)],...['host','user','src_ip','dst_ip','process','cmdline','domain','hash','activity','outcome','message'].filter(k=>e[k]).map(k=>[k,k==='host'?el('a',{href:to('machine',e[k])},e[k]):['cmdline','message','outcome','activity'].includes(k)?el('code',{},e[k]):el('a',{href:find(`${k}:"${e[k]}"`)},e[k])])];
+
+// Code turns a question into a search. Only what it does not know is offered to a model.
+const isQuestion=t=>/\?\s*$/.test(t)||/^(who|what|which|when|where|how|show|list|did|do|does|was|were|has|have|is|are|any|find|give)\s+\S+\s+\S/i.test(t)&&!/(^|\s)-?[\w.]+:\S/.test(t);
+let question=null;
+async function askWords(text,model){const w=await api('/api/search/words',{q:text.slice(0,500),zone:-new Date().getTimezoneOffset(),model:!!model});
+ question={text,w,byModel:!!model};const now=Date.now(),n=w.q?to('search',w.q,Math.max(.01,Math.ceil((now-w.from-5e3)/36e3)/100),now-w.to>6e4?w.to:0):to('search',text,24);if(n===location.hash)go();else location.hash=n}
+function howRead(q){const x=question;if(!x||(x.w.q||x.text)!==q)return null;
+ const ask=x.w.model?el('button',{class:'act alt',type:'button',on:['click',guard(()=>askWords(x.text,true))]},'Let the AI translate it'):null;
+ return el('div',{class:'box'},el('p',{},...x.w.q?[`Your question “${x.text}” was read as `,el('code',{},x.w.q),x.byModel?' by the AI. Check it.':'.']:['The question was not understood, so its words are searched as they are.']),x.w.left.length&&x.w.q?el('p',{class:'medium'},'Left out, because nothing is known about it: '+x.w.left.join(', ')+'.'):null,ask)}
+async function search(q,hours,until){const spans=[[1,'Last hour'],[24,'Last day'],[168,'Last week'],[720,'Last month'],[8760,'Last year']];if(!spans.some(s=>s[0]===hours))spans.push([hours,'As in the question']);
+ const i=el('input',{type:'search',value:q,placeholder:'user:mia failed, or a question','aria-label':'Search'}),h=el('select',{'aria-label':'How far back'},...spans.map(([v,t])=>el('option',{value:v,...(v===hours?{selected:''}:{})},t)));
+ const out=[el('h1',{},'Search'),el('form',{role:'search',on:['submit',guard(async e=>{e.preventDefault();const t=i.value.trim();if(isQuestion(t))return askWords(t);question=null;const n=to('search',t,h.value);if(n===location.hash)go();else location.hash=n})]},i,h,el('button',{class:'act'},'Search')),
+  dim('Words must all appear. Name any field to look only there: ',...['host:web01','ip:10.0.0.0/8','process:*powershell*','DestinationPort:>1024','-user:root'].flatMap(x=>[el('code',{},x),'  ']),'Or ask: ',el('i',{},'Who failed to sign in on web01 yesterday?')),howRead(q)];
+ if(!q)return out;
+ const now=Date.now(),end=until||now,from=now-hours*36e5,top=el('div'),body=el('div'),note=dim(),more=el('button',{class:'act alt'},'Show older');let before=null,shown=0;
+ const step=async()=>{const r=await api(`/api/search?limit=100&from=${from}&to=${end}&q=${encodeURIComponent(q)}`+(before?'&before='+encodeURIComponent(before):''));shown+=r.events.length;before=r.next;
+  body.append(table(['Time','Machine','Event'],r.events.map(e=>[el('a',{href:to('event',e.id)},when(e.time)),e.host?el('a',{href:to('machine',e.host)},e.host):'',
+   el('details',{},el('summary',{},/^\s*[{<]/.test(e.raw)&&e.text?short(e.text):el('code',{},short(e.raw))),table(['Field','Value'],fields(e)),el('code',{},e.raw))])));
+  if(!top.childNodes.length)top.append(...Object.entries(r.top).filter(([,v])=>v.length>1).map(([k,v])=>el('div',{},el('small',{class:'dim'},k+' '),...v.slice(0,6).flatMap(([x,n])=>[el('a',{href:to('search',`${q} ${k}:"${x}"`,hours)},x),el('small',{class:'dim'},` ${n}  `)]))));
+  note.textContent=`${shown?many(shown,'event')+' shown.':'Nothing found yet.'} ${before?'There is more to search.':'That is all in this time.'}`;more.hidden=!before};
+ more.addEventListener('click',guard(step));await step();return[out,top,body,note,more,dim(el('a',{href:to('charts',q)},'Count this in a chart'))]}
+
+async function machines(){const h=await api('/api/hosts');return[el('h1',{},'Machines'),h.length?table(['Machine','System','Open incidents','Last sign of life'],h.map(m=>[el('a',{href:to('machine',m.host)},m.host),m.system?.os||'',m.open_incidents?el('span',{class:'high'},String(m.open_incidents)):'None',when(m.last_seen)||'No agent'])):dim('No machine has reported yet. The README explains how to install an agent.')]}
+const parts={system:'System',network:'Network',users:'Accounts',admins:'Administrators',ports:'Open ports',autoruns:'What starts by itself',packages:'Software',modules:'Kernel modules'};
+async function machine(n){const m=await api('/api/hosts/'+encodeURIComponent(n)),text=v=>Array.isArray(v)?v.join(', '):v&&typeof v==='object'?Object.entries(v).map(([k,x])=>k+' '+x).join(', '):String(v??'');
+ return[el('h1',{},m.host),dim(el('a',{href:find(`host:"${m.host}"`)},'Search its events')),
+  m.in_force.length?[el('h2',{},'Measures in force'),table(['Measure','Since','Until','Incident'],m.in_force.map(f=>[f.verb.replace(/_/g,' ')+' '+(f.verb==='isolate_host'?'':f.target),when(f.since),f.until?when(f.until):'Undone',el('a',{href:to('incident',f.incident,'response')},String(f.incident))]))]:null,
+  m.responders.length?dim(`Its agent may: ${m.responders.map(r=>r.can.map(v=>v.replace(/_/g,' ')).join(', ')||'nothing').join('; ')}.`,...m.responders.flatMap(r=>r.problems.map(p=>el('span',{class:'medium'},' '+p+'.')))):dim('Its agent takes no orders.'),
+  m.incidents.length?[el('h2',{},'Incidents'),table(['Last seen','Title','Status','Score'],m.incidents.map(i=>[when(i.last_seen),el('a',{href:to('incident',i.id)},i.title),i.status,String(i.score)]))]:null,
+  m.agents.length?[el('h2',{},'Agent'),agentTable(m.agents)]:null,
+  m.weaknesses?[el('h2',{},'Software with known weaknesses'),m.weaknesses.problem?el('p',{class:'medium'},m.weaknesses.problem):null,m.weaknesses.found.length?[dim(counts(m.weaknesses)+`. Compared ${when(m.weaknesses.time)}.`),toUpdate(m.weaknesses.found)]:m.weaknesses.problem?null:dim(`Nothing to update is known. Compared ${when(m.weaknesses.time)}.`)]:null,
+  m.checks?[el('h2',{},'Settings'),dim(m.checks.score==null?'Nothing could be checked. ':`${m.checks.score} of 100 points. `,`Checked ${when(m.checks.time)}.`),checkList(m.checks.list.filter(c=>c.state!=='pass')),el('details',{},el('summary',{},many(m.checks.list.filter(c=>c.state==='pass').length,'good setting')),el('ul',{},...m.checks.list.filter(c=>c.state==='pass').map(c=>el('li',{},c.title))))]:null,
+  ...Object.keys(parts).filter(k=>m.inventory[k]).map(k=>{const all=Object.entries(m.inventory[k].data);return el('details',k==='system'||k==='network'?{open:''}:{},el('summary',{},el('b',{},parts[k]),' ',el('small',{class:'dim'},`${all.length}, as of ${when(m.inventory[k].time)}`)),table(['Name','Value'],all.map(([a,b])=>[k==='system'?a.replace('_',' '):a,el('code',{},text(b))]),true))})].flat()}
+const states={ok:'Working',problem:'Working, with a problem',stopped:'Stopped in an orderly way',silent:'No sign of life'};
+const agentTable=g=>table(['Machine','State','Last seen','Files','Not yet sent','Problems'],[...g].sort((a,b)=>(a.state==='ok')-(b.state==='ok')).map(a=>[el('span',{},el('a',{href:to('machine',a.host)},a.host),el('br'),el('small',{class:'dim'},`${a.name}, ${a.os||'unknown system'}, version ${a.version}${a.old?', older than the server':''}`),a.groups?.length?el('div',{},el('small',{class:'dim'},'Settings of '+a.groups.join(', ')+({refused:', not allowed by its own settings',waiting:', on their way'}[a.shared]||''))):null),
+  el('span',{class:a.state==='ok'?'':a.state==='silent'?'high':'medium'},states[a.state]||a.state),when(a.last_seen),String(a.files),a.waiting_batches?size(a.waiting_bytes):'Nothing',el('span',{},...a.problems.map(p=>el('div',{},p)))]));
+async function records(){let last,q='';const box=el('div',{}),more=el('button',{class:'act alt',on:['click',guard(()=>load())]},'Older entries');
+ const load=async fresh=>{const l=await api(`/api/audit?q=${encodeURIComponent(q)}`+(fresh||!last?'':'&before='+last));if(fresh)box.replaceChildren();last=l.length?l[l.length-1].seq:last;more.hidden=l.length<200;
+  box.append(l.length?table(['Time','Who','What','Details'],l.map(e=>[when(e.time),e.actor,e.what,el('code',{},short(JSON.stringify(e.detail)))]),true):dim('No further entries.'))};
+ await load(1);return[el('h1',{},'Records'),dim('Every decision and everything the server did by itself. Entries cannot be changed: each one seals those before it.'),
+  el('form',{on:['submit',guard(async e=>{e.preventDefault();q=e.target[0].value;await load(1)})]},el('input',{type:'search',placeholder:'Name, action or detail','aria-label':'Only entries with',size:'40'}),el('button',{class:'act'},'Search')),box,more]}
+// Software that has an update against a weakness, and settings that could be safer.
+const counts=m=>[[m.used,'used by attackers'],[m.critical,'critical'],[m.high,'high'],[m.medium,'medium'],[m.low,'low or not rated']].filter(([n])=>n).map(([n,t])=>n+' '+t).join(', ')||'None';
+const toUpdate=(l,host)=>table([...(host?['Machine']:[]),'Software','Installed','Repaired in','Weight','Weaknesses'],l.map(f=>[...(host?[el('a',{href:to('machine',f.host)},f.host)]:[]),short(f.package),f.installed,f.restart?'Installed already. Restart the machine':f.fixed||'No update is known',
+  el('span',{class:f.used?'critical':f.level},levels[f.level]||'Not rated',f.used?el('div',{},'Attackers use it'):null),el('span',{},f.cves.filter(Boolean).join(', '),f.count>f.cves.length?` and ${f.count-f.cves.length} more`:'')]),true);
+const checkList=l=>l.length?table(['Setting','Weight','Found','What to do'],l.map(c=>[el('span',{},el('b',{},c.title),el('br'),el('small',{class:'dim'},c.why)),el('span',{class:c.state==='fail'?c.level:'dim'},levels[c.level]||c.level),c.state==='unknown'?el('span',{class:'dim'},'Could not be checked: '+c.found):c.found,c.fix]),true):dim('All settings that were checked are good.');
+async function weaknesses(q){const w=await api('/api/weaknesses?q='+encodeURIComponent(q)),i=el('input',{type:'search',value:q,placeholder:'CVE-2026-1234 or openssl','aria-label':'Software or number of a weakness'}),old=Date.now()-3*864e5;
+ return[el('h1',{},'Weaknesses'),dim('Software on your machines with a known weakness that an update repairs, or that attackers already use. The lists come from the makers of each system.'),
+  el('form',{role:'search',on:['submit',e=>{e.preventDefault();location.hash=to('weaknesses',i.value.trim())}]},i,el('button',{class:'act'},'Search')),
+  q?(w.found.length?[dim(`${many(new Set(w.found.map(f=>f.host)).size,'machine')} concerned.`),toUpdate(w.found,1)]:dim('No machine is known to be concerned. That says nothing about machines without an agent, or software that the lists do not cover.')):
+  w.machines.length?table(['Machine','System','Weaknesses','Compared'],w.machines.map(m=>[el('a',{href:to('machine',m.host)},m.host),m.system,m.problem?el('span',{class:'medium'},m.problem):el('span',{class:m.used||m.critical?'critical':m.high?'high':null},counts(m)),when(m.time)]),true):dim('No machine was compared yet. That happens a few minutes after an agent sent its list of software.'),
+  w.lists.length?el('details',w.lists.some(l=>l.problem||l.good<old)?{open:''}:{},el('summary',{},'Lists in use'),table(['List','Entries','Last looked at','Problem'],w.lists.map(l=>[l.name,String(l.entries),el('span',{class:l.good<old?'medium':null},when(l.good)||'Never'),l.problem?el('span',{class:'medium'},l.problem):'']),true)):null].flat(2)}
+async function settings(){const s=await api('/api/checks'),bad=s.checks.filter(c=>c.fail),which=choice('Standard',s.standards.map(x=>[x,x])),box=el('span',{}),offer=()=>box.replaceChildren(save('Download the report','/api/checks/report?standard='+encodeURIComponent(which.value),which.value.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.md'));which.addEventListener('change',offer);offer();
+ if(!s.machines.length)return[el('h1',{},'Settings'),dim('No machine was checked yet. The agent does that when its inventory is switched on.')];
+ return[el('h1',{},'Settings'),dim(s.score==null?'':`${s.score} of 100 points on average. `,'Important settings count three times as much as small ones.'),el('h2',{},'What to repair first'),
+  bad.length?table(['Setting','Weight','To do','What to do'],bad.map(c=>[el('span',{},el('b',{},c.title),el('br'),el('small',{class:'dim'},c.why)),el('span',{class:c.level},levels[c.level]||c.level),el('details',{},el('summary',{},`${c.fail} of ${many(c.fail+c.pass,'machine')}`),el('div',{},...c.hosts.flatMap((h,n)=>[n?', ':'',el('a',{href:to('machine',h)},h)]),c.fail>c.hosts.length?` and ${c.fail-c.hosts.length} more`:'')),c.fix]),true):dim('All settings that were checked are good.'),
+  el('h2',{},'Machines'),table(['Machine','Points','Important settings to repair'],s.machines.map(m=>[el('a',{href:to('machine',m.host)},m.host),m.score==null?'Not known':String(m.score),m.grave?el('span',{class:'high'},String(m.grave)):'None'])),
+  el('h2',{},'Report for a standard'),el('p',{},which,' ',box),dim('The report helps to prepare for an examination. It does not replace one.')]}
+async function account(){const s=await api('/api/session'),box=el('div',{});
+ const set=guard(async()=>{const j=await api('/api/session/factor',{});box.replaceChildren(...enrol(j),codeForm(async code=>{const x=await api('/api/session/factor',{code});await go();$('msg').textContent=x.result}))});
+ return[el('h1',{},s.name),table(['',''],[['Role',s.role==='approver'?'Approver. May read, decide and approve':'Analyst. May read, decide and ask for approval'],['Organisation',s.tenant],['Signed in until',when(s.expires)]]),el('h2',{},'Second factor'),
+  !s.own_token?dim('You signed in through your company, which decides about it.'):s.factor?dim('Signing in needs your token and a code from your app. If you lose the phone, somebody on the server removes it.'):el('div',{},dim('Whoever finds your token can sign in as you. A code from an app on your phone prevents that.'),box),!s.own_token||s.factor?null:box.appendChild(button2('Set it up',set))&&null]}
+async function threats(q){const t=await api('/api/threats?q='+encodeURIComponent(q)),i=el('input',{type:'search',value:q,placeholder:'203.0.113.5, evil.example or a fingerprint','aria-label':'Address, domain or fingerprint'});
+ return[el('h1',{},'Threat lists'),dim('Addresses, domains and files that attackers are known to use. Whatever meets one of them raises an alert, also when it happened before the list knew.'),
+  t.lists.length?[el('form',{role:'search',on:['submit',e=>{e.preventDefault();location.hash=to('threats',i.value.trim())}]},i,el('button',{class:'act'},'Look up')),
+   q?el('p',{},t.on?el('span',{class:'high'},`Stands on the list ${t.on}. `):'Stands on none of the lists. ',el('a',{href:find(q)},'Search the events for it')):null,
+   table(['List','Entries','Last looked at','Last change','Weight','Problem'],t.lists.map(l=>[l.name,el('span',{},String(l.entries),l.doubted?el('div',{},el('small',{class:'dim'},`${l.doubted} not believed, such as private networks`)):null),when(l.good)||'Never',when(l.changed),levels[l.level]||l.level,l.problem?el('span',{class:'medium'},l.problem):'']),true)]
+  :dim("No list is set up. The settings of the server name them under 'threats'. The example settings show how.")].flat(2)}
+async function agents(){const[g,{sources:s},x]=await Promise.all([api('/api/agents'),api('/api/sources'),api('/api/reach')]);return[el('h1',{},'Agents'),g.length?agentTable(g):dim('No agent has reported yet.'),role==='approver'?addMachines():null,
+ s.length?[el('h2',{},'Cloud services'),table(['Name','Service','Events taken','Last good answer','Problem'],s.map(x=>[x.name,x.kind,String(x.taken),when(x.good)||'Never',x.problem?el('span',{class:'medium'},x.problem):'']),true)]:null,
+ x.on?[el('h2',{},'Block list for firewalls'),dim('Approved addresses and names. Firewalls fetch them from ',el('code',{},location.origin+'/lists/addresses'),' and ',el('code',{},location.origin+'/lists/domains'),' with a token of the role firewall as password.'),
+  x.firewalls.length?table(['Firewall','Last fetched'],x.firewalls.map(f=>[f.name,when(f.last)||'Never'])):el('p',{class:'medium'},'No firewall has a token yet, so nobody blocks what stands here.'),
+  x.list.length?table(['Entry','Since','Until','Incident',''],x.list.map(e=>[e.value,when(e.since),when(e.until)||'Taken off',el('a',{href:to('incident',e.incident,'response')},String(e.incident)),e.taken?role==='approver'?button('Take off',`/api/actions/${e.action}/undo`,{},1,`Take ${e.value} off the list?`):'':el('span',{class:'medium'},'Not fetched yet')])):dim('The list is empty.')]:null,
+ x.hooks.length?[el('h2',{},'Other systems that carry out measures'),table(['Name','What it does','Last success','Problem'],x.hooks.map(h=>[h.name,h.does.map(d=>d.replace(/_/g,' ')).join(', '),when(h.good)||'Not since the start',h.problem?el('span',{class:'medium'},h.problem):'']),true)]:null].flat().filter(Boolean)}
+// The key goes into a file or a prompt on the new machine, never into its list of programs.
+function addMachines(){const n=el('input',{type:'number',min:'1',max:'10000',value:'10','aria-label':'Machines',size:'6'}),h=choice('Good for',[['24','One day'],['168','One week'],['1','One hour']]),box=el('div',{});
+ return el('div',{},el('h2',{},'Add machines'),el('form',{on:['submit',guard(async e=>{e.preventDefault();const{key}=await api('/api/join',{hours:+h.value,machines:+n.value});
+  box.replaceChildren(el('p',{},'Install the agent on each machine, run this there as root, and paste the key when it waits for it:'),el('code',{},`nabasiem-agent join ${location.origin} - --managed`),el('p',{},'The key. It is shown only once:'),el('code',{},key),dim("Leave out --managed if the server should not share settings with these machines. Add --ca FILE if the server's certificate comes from your own authority."))})]},
+  el('label',{},'Up to ',n,' machines'),h,el('button',{class:'act'},'Make a key'),button2('End all keys',guard(async()=>{const r=await fetch('/api/join',{method:'DELETE',headers:{Authorization:'Bearer '+token}}),j=await r.json();if(!r.ok)throw new Error(j.error);box.replaceChildren(dim(many(j.ended,'key')+' ended.'))}))),box)}
+
+// Who works on it, and what they wrote down.
+function owns(d){const set=(t,n)=>button(t,`/api/incidents/${d.id}/owner`,{name:n},1),box=el('span',{}),other=button2('Give to…',guard(async()=>{const s=choice('Person',(await api('/api/people')).filter(p=>p!==d.owner).map(p=>[p,p]));box.replaceChildren(s,el('button',{class:'act gap',on:['click',guard(async()=>{const r=await api(`/api/incidents/${d.id}/owner`,{name:s.value});await go();await refresh();$('msg').textContent=r.result})]},'Give'))}));
+ return el('p',{},d.owner?`${d.owner} works on this. `:'Nobody works on this yet. ',d.owner?null:set('I do',me),d.owner?set('Give back',''):null,other,box)}
+function notes(d){const t=el('textarea',{maxlength:'4000','aria-label':'Note',placeholder:'What you found out, or what the next shift should know'});
+ return el('div',{},el('h2',{},'Notes'),...d.notes.map(n=>el('div',{},el('b',{},n.by),' ',el('small',{class:'dim'},when(n.time)),el('p',{class:'note'},n.text))),d.merged_into?null:el('form',{on:['submit',guard(async e=>{e.preventDefault();await api(`/api/incidents/${d.id}/notes`,{note:t.value});await go()})]},t,el('button',{class:'act alt'},'Add note')))}
+// What is known and harmless need not be told again.
+function leaveOut(a){const box=el('div',{}),open=button2('Do not tell again…',()=>{const all=a.entities.filter(e=>['host','user','ip','domain','hash'].includes(e.kind)),boxes=all.map(e=>el('input',{type:'checkbox',checked:e.kind==='host'?'':null})),why=el('input',{placeholder:'Why is this harmless?','aria-label':'Reason',size:'30'}),days=choice('For',[['30','30 days'],['90','90 days'],['365','One year'],['7','One week']]),said=dim();
+  const ask=only=>guard(async()=>{const about={};all.forEach((e,i)=>{if(boxes[i].checked)about[e.kind]=e.value});const r=await api('/api/exceptions',{alert:a.id,about,reason:why.value,days:+days.value,try:only});said.textContent=r.result+'.'});
+  open.hidden=true;box.append(el('p',{},'Leave out this rule only for:'),...all.map((e,i)=>el('div',{},el('label',{},boxes[i],` ${e.kind} ${e.value}`))),el('p',{},why,' ',days),button2('What would this hide?',ask(true)),el('button',{class:'act',on:['click',ask(false)]},'Leave out'),said)});return el('div',{},open,box)}
+async function exceptions(){const l=await api('/api/exceptions');return[el('h1',{},'Exceptions'),dim('What people decided not to be told again. The events are stored and found as before. An exception is made from an alert, on the evidence page of its incident.'),
+ l.length?table(['Rule','Only for','Why','Until','Hidden',''],l.map(x=>[x.title,Object.entries(x.about).map(([k,v])=>k+' '+v).join(', '),el('span',{},x.reason,el('br'),el('small',{class:'dim'},x.by+', '+when(x.created))),x.on?when(x.until):'Ended '+when(x.until),x.hidden?many(x.hidden,'time')+', last '+when(x.last):'Nothing yet',x.on&&role==='approver'?button('End it',`/api/exceptions/${x.id}/end`,{},1):'']),true):dim('There are none.')]}
+
+const sv=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[n,v]of Object.entries(a))e.setAttribute(n,v);e.append(...k);return e};
+const brief=n=>n>=1e6?+(n/1e6).toFixed(1)+' M':n>=1e4?Math.round(n/1e3)+' k':n.toLocaleString();
+// Columns for days. Each part of a column has its name in the key, in the hint and in the table.
+function columns(title,days,parts,label,what='Day'){const W=900,H=190,L=46,B=22,T=10,sum=d=>parts.reduce((s,[k])=>s+d[k],0),top=Math.max(1,...days.map(sum)),raw=top/4,p=10**Math.floor(Math.log10(raw)),unit=Math.max(1,[1,2,5,10].find(m=>m*p>=raw)*p),max=Math.ceil(top/unit)*unit;
+ const y=v=>T+(H-T-B)*(1-v/max),step=(W-L)/days.length,w=Math.min(24,step-2),tip=el('div',{class:'tip',hidden:''}),day=label||(d=>new Date(d.day).toLocaleDateString(undefined,{day:'numeric',month:'short',timeZone:'UTC'})),svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img',tabindex:'0','aria-label':title+'. The table below has the numbers.'}),hits=[];let at=-1;
+ for(let v=0;v<=max;v+=unit)svg.append(sv('line',{x1:L,x2:W,y1:y(v),y2:y(v)}),sv('text',{x:L-8,y:y(v)+4,'text-anchor':'end'},brief(v)));
+ const show=i=>{hits[at]?.classList.remove('on');at=i;tip.hidden=i<0;if(i<0)return;hits[i].classList.add('on');const d=days[i];tip.replaceChildren(el('div',{class:'dim'},day(d)),...parts.map(([k,n])=>el('div',{},el('b',{},d[k].toLocaleString()),n)));const x=(L+step*(i+.5))/W*100;tip.style[x>70?'right':'left']=(x>70?100-x:x)+'%';tip.style[x>70?'left':'right']='auto'};
+ days.forEach((d,i)=>{const x=L+step*i+(step-w)/2;let base=0;const full=parts.filter(([k])=>d[k]);full.forEach(([k,,c],j)=>{const lo=y(base)-(j?2:0),hi=y(base+d[k]),h=Math.max(1,lo-hi),r=j===full.length-1?Math.min(4,h,w/2):0;
+   svg.append(sv('path',{class:c,d:`M${x},${lo}V${lo-h+r}q0,${-r} ${r},${-r}H${x+w-r}q${r},0 ${r},${r}V${lo}z`}));base+=d[k]});
+  if(i%Math.ceil(days.length/8)===0)svg.append(sv('text',{x:x+w/2,y:H-6,'text-anchor':'middle'},day(d)));
+  const h=sv('rect',{class:'hit',x:L+step*i,y:T,width:step,height:H-T-B});h.addEventListener('pointerenter',()=>show(i));hits.push(h)});svg.append(...hits);
+ svg.addEventListener('pointerleave',()=>show(-1));svg.addEventListener('blur',()=>show(-1));svg.addEventListener('keydown',e=>{const n={ArrowRight:at+1,ArrowLeft:at<0?days.length-1:at-1}[e.key];if(n!=null&&n>=0&&n<days.length){e.preventDefault();show(n)}});
+ return[el('h2',{},title),parts.length>1?el('div',{class:'key'},...parts.map(([,n,c])=>el('span',{},el('i',{class:c}),n))):null,el('div',{class:'chart'},svg,tip),
+  el('details',{},el('summary',{},'The numbers as a table'),table([what,...parts.map(p=>p[1])],[...days].reverse().map(d=>[day(d),...parts.map(([k])=>d[k].toLocaleString())])))]}
+const span=ms=>ms<36e5?many(Math.max(1,Math.round(ms/6e4)),'minute'):ms<1728e5?many(Math.round(ms/36e5),'hour'):many(Math.round(ms/864e5),'day');
+async function overview(n){const v=await api('/api/overview?days='+n),o=v.outcomes,closed=Object.values(o).reduce((a,b)=>a+b,0),sum=k=>v.days.reduce((s,d)=>s+d[k],0),tile=(t,x)=>el('div',{},el('b',{},x),t),most=Math.max(1,...v.tactics.map(t=>t.incidents)),range=choice('Time',[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days']]);
+ range.value=String(n);range.addEventListener('change',()=>{location.hash=to('overview',range.value)});
+ return[el('h1',{},'Overview'),el('form',{},range),el('div',{class:'tiles'},tile('new incidents',brief(sum('grave')+sum('medium')+sum('low'))),tile('incidents closed',brief(closed)),closed?tile('of them were real attacks',brief(o.true_positive||0)):null,v.median_ms!=null?tile('until half of them were decided',span(v.median_ms)):null,tile('events',brief(sum('events'))),tile('AI tokens',brief(sum('tokens')))),
+  columns('New incidents per day',v.days,[['grave','Serious, score 70 and more','grave'],['medium','Medium, 40 to 69','mid'],['low','Low','low']]),columns('Events per day',v.days,[['events','Events','low']]),
+  el('h2',{},'Steps of an attack, by ATT&CK'),dim('Incidents in which each step was seen, and how many rules look for it.'),el('div',{class:'steps'},...v.tactics.flatMap(t=>[el('span',{},t.name[0].toUpperCase()+t.name.slice(1)),el('meter',{min:'0',max:String(most),value:String(t.incidents),title:many(t.incidents,'incident')+', '+many(t.alerts,'alert')}),el('b',{},String(t.incidents)),el('small',{class:'dim'},many(t.rules,'rule'))])),
+  v.techniques.length?[el('h2',{},'Techniques seen'),table(['Technique','Incidents','Alerts','Found by'],v.techniques.map(t=>[t.id,String(t.incidents),String(t.alerts),t.rules.join(', ')]),true)]:null,dim(`The rules in use look for ${v.covered} techniques.`),
+  v.machines.length?[el('h2',{},'Machines that need attention first'),table(['Machine','Highest score','Open incidents'],v.machines.map(m=>[el('a',{href:to('machine',m.host)},m.host),String(m.score),String(m.incidents)]))]:null,
+  v.noisy.length?[el('h2',{},'Rules that say the most'),table(['Rule','Alerts','Incidents','Of them closed as harmless'],v.noisy.map(r=>[r.title,String(r.alerts),String(r.incidents),String(r.harmless)]),true)]:null,
+  el('p',{},el('a',{href:to('exceptions')},'Exceptions: what is not told again')),v.cut?dim('There were more alerts than can be counted here. The oldest are left out.'):null].flat().filter(Boolean)}
+// Searches that a team counts. The server counts a long time in portions, so this asks until all is there.
+const spans=[['24','Last day'],['168','Last week'],['720','Last month']],ideas=[['Failed sign-ins','outcome:failure activity:logon','',168],['Accounts with failed sign-ins','outcome:failure activity:logon','user',168],['Addresses that were blocked','outcome:blocked','src_ip',24]];
+async function charts(q){const mine=turn,l=await api('/api/charts'),make=b=>guard(async e=>{e?.preventDefault();const r=await api('/api/charts',b());history.replaceState(null,'',to('charts'));await go();$('msg').textContent=r.result}),
+  title=el('input',{maxlength:'100',placeholder:'Title','aria-label':'Title',required:''}),i=el('input',{type:'search',value:q,placeholder:'outcome:failure activity:logon','aria-label':'Search'}),field=el('input',{placeholder:'user','aria-label':'Field',size:'14',list:'fields'}),hours=choice('Time',spans),show=choice('Show',[['','Over time'],['1','Most common values of']]);
+ const kind=()=>{field.hidden=!show.value;field.required=!!show.value};show.addEventListener('change',kind);kind();hours.value='168';
+ const draw=(box,c,n)=>{const hour=c.hours<48,label=d=>new Date(d.from).toLocaleString(undefined,hour?{hour:'2-digit',minute:'2-digit'}:c.hours<200?{day:'numeric',month:'short',hour:'2-digit'}:{day:'numeric',month:'short'}),most=Math.max(1,...n.top.map(t=>t.events));
+  box.replaceChildren(...(c.field?[el('h2',{},c.title),n.top.length?el('div',{class:'steps values'},...n.top.flatMap(t=>[el('a',{href:to('search',`${c.q?`(${c.q}) `:''}${c.field}:"${t.value.replaceAll('"','\\"')}"`,c.hours)},t.value),el('meter',{min:'0',max:String(most),value:String(t.events),title:many(t.events,'event')}),el('b',{},t.events.toLocaleString())])):null]:columns(c.title,n.columns,[['events','Events','low']],label,'From')).filter(Boolean),
+   dim(n.total?many(n.total,'event'):'No events',n.different>n.top.length?`, ${n.different} different values`:'',`, ${spans.find(s=>+s[0]===c.hours)[1].toLowerCase()}. `,n.done?'':'Still counting. ',n.damaged?'Some stored events could not be read. ':'',el('a',{href:to('search',c.q,c.hours)},'Show events')),button('Remove',`/api/charts/${c.id}/remove`,{},1))};
+ const boxes=l.map(c=>el('section',{},el('h2',{},c.title),dim('Counting…')));
+ const round=async()=>{for(const[k,c]of l.entries())for(let n={done:false};!n.done;){if(mine!==turn)return;try{n=await api('/api/charts/'+c.id)}catch(e){if(mine===turn)boxes[k].replaceChildren(el('h2',{},c.title),dim(e.message));break}if(mine!==turn)return;draw(boxes[k],c,n)}if(mine===turn)setTimeout(()=>mine===turn&&token&&round(),60000)};
+ setTimeout(round);
+ return[el('h1',{},'Charts'),dim('A search that is counted. Everybody on your team sees the same charts.'),
+  el('details',l.length&&!q?{}:{open:''},el('summary',{},'Add a chart'),el('form',{on:['submit',make(()=>({title:title.value,q:i.value,field:show.value?field.value:'',hours:+hours.value}))]},title,i,show,field,el('datalist',{id:'fields'},...['host','user','src_ip','dst_ip','process','domain','source','activity','outcome','product','service'].map(f=>el('option',{value:f}))),hours,el('button',{class:'act'},'Add'))),
+  l.length?null:el('p',{},'For a start: ',...ideas.map(([t,q,f,h])=>button2(t,make(()=>({title:t,q,field:f,hours:h}))))),...boxes].filter(Boolean)}
+
+addEventListener('hashchange',()=>{scrollTo(0,0);go();refresh()});
+// Back from the company's sign-in. The ticket works once and must not stay in the history.
+(async()=>{const[p,t]=route();if(p==='ticket'){history.replaceState(null,'','#/');try{const j=await knock({ticket:t});token=j.token||'';sessionStorage.setItem('naba',token)}catch(e){await signIn();$('msg').textContent=e.message;return}}await refresh();go()})();setInterval(()=>token&&role&&refresh(),10000);
+</script>
+</html>

@@ -1,0 +1,25 @@
+id: elasticsearch
+description: The audit log of Elasticsearch and Kibana
+match:
+  format: json
+  exists: ["event.action", "event.type", timestamp]
+  equals: { type: [audit] }
+order: 85
+class_uid: 6003
+logsource: { product: elasticsearch, service: audit }
+time: [timestamp]
+extract:
+  - field: origin.address
+    pattern: '^\[?(?P<from_ip>[0-9A-Fa-f.:]+?)\]?:\d+$'
+map:
+  host: ["node.name", "host.name"]
+  user: ["user.name"]
+  src_ip: [from_ip]
+  activity: ["event.action"]
+  message: ["url.path", action]
+by:
+  - field: event.action
+    cases:
+      authentication_failed: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      authentication_success: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      put_user: { class_uid: 3001, set: { activity: create_user } }

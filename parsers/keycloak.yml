@@ -1,0 +1,28 @@
+id: keycloak
+description: Events of Keycloak, from its log. Failed sign-ins are there by default, the others from level debug on
+match:
+  pattern: { message: '\[org\.keycloak\.events\].*\b(?:type|operationType)="?[A-Z_]+' }
+order: 85
+class_uid: 3002
+logsource: { product: keycloak, service: events }
+extract:
+  - field: message
+    pattern: '\btype="?(?P<kc_type>[A-Z_0-9]+)"?,.*?\bipAddress="?(?P<from_ip>[0-9A-Fa-f.:]+)"?(?:.*?\berror="?(?P<kc_error>[^",\s]+)"?)?(?:.*?\busername="?(?P<kc_user>[^",]+)"?)?'
+  - field: message
+    pattern: '\boperationType="?(?P<kc_change>[A-Z]+)"?,.*?\buserId="?(?P<kc_user>[^",]+)"?,.*?\bipAddress="?(?P<from_ip>[0-9A-Fa-f.:]+)"?,.*?\bresourceType="?(?P<kc_what>[A-Z_]+)"?(?:.*?\bresourcePath="?(?P<kc_path>[^",]+)"?)?'
+    class_uid: 6003
+    set: { activity: configure }
+map:
+  host: [host]
+  user: [kc_user]
+  src_ip: [from_ip]
+  message: [message]
+by:
+  - field: kc_type
+    cases:
+      LOGIN: { set: { activity: logon, outcome: success } }
+      LOGIN_ERROR: { set: { activity: logon, outcome: failure } }
+      LOGOUT: { set: { activity: logoff } }
+      REMOVE_TOTP: { set: { activity: second_factor_removed } }
+      REMOVE_CREDENTIAL: { set: { activity: second_factor_removed } }
+      UPDATE_PASSWORD: { set: { activity: change_password } }

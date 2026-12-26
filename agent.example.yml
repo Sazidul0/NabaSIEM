@@ -1,0 +1,65 @@
+# Linux: copy to /etc/nabasiem-agent/agent.yml. For Windows there is
+# agent.windows.example.yml. Only 'server' and something to collect are required;
+# where nothing else is said, the values shown are the defaults.
+server: https://siem.example.com:7443
+token_file: /etc/nabasiem-agent/token   # Holds only the token of this machine (role 'agent'). chmod 640 or stricter
+# ca_file: /etc/nabasiem-agent/ca.pem   # If your certificate comes from your own authority
+allow_insecure_http: false                # Plain http is accepted only for a server on this machine
+# host: web01                             # Default: the name the system gives this machine
+
+# What to watch on the machine itself. All of it is off unless you switch it on.
+monitor:
+  programs: true                          # Every program that starts, who started it, its fingerprint, and the few
+                                          # variables that make it load or forget something, such as LD_PRELOAD
+  connections: true                       # Which program talks to which address or opens a port
+  integrity: true                         # Changes to important files, and which program made them. Also shell
+                                          # histories that were wiped (only that it happened, never what was typed)
+  inventory: true                         # Accounts, administrators, ports, software, what starts by itself, and
+                                          # whether settings are safe. The server compares the software with known weaknesses
+  # paths: [/etc, /srv/app/bin]           # For 'integrity'. Default: a list that suits the system
+  # ignore: [/etc/app/cache/*]            # Also for histories: '**/.bash_history' leaves all of bash out
+  # check_files: [/etc/nabasiem-agent/checks.yml]   # Your own checks of settings, written like checks/linux.yml
+
+# Whether this machine also takes what its group shares on the server (agent_settings
+# there). That can switch on more of the above and add files, but never switch something
+# off, and never say what may be done to this machine.
+central:
+  allow: false
+  within: [/var/log]      # The server may only name files below these folders
+
+# What people may have done to this machine from the console. Nothing by default.
+# The first two only read, so an analyst may start them. The rest needs an approver.
+# What changes the machine can be undone, except stopping a program.
+respond:
+  allow: []
+#   - collect_evidence   # Record the state of the machine. Takes seconds, changes nothing
+#   - examine_host       # Examine it in depth. Takes minutes at low priority, changes nothing
+#   - stop_process
+#   - block_ip
+#   - isolate_host       # The machine then reaches only the NabaSIEM server
+#   - disable_user
+#   - quarantine_file    # Move a file away, so that it cannot run. It is kept
+#   - disable_autorun    # Stop something from starting by itself
+#   - collect_file       # Send a copy of a file. It may be private, so 'all' leaves this out
+#   - collect_memory     # Send the memory of a program. Can hold passwords and keys, so 'all' leaves this out, too
+#   - all
+# After a change here, run: nabasiem-agent install
+# max_file_mb: 64        # Larger files are neither copied nor moved away
+
+# Logs
+journal: true                             # The systemd journal: logins, sudo, services. Default: false
+files: []
+#  - /var/log/nginx/access.log
+#  - /var/log/suricata/eve.json
+#  - /srv/app/logs/*.log                  # * matches names, ** also matches folders
+exclude: []
+join_indented: []                         # Files where an indented line belongs to the one before,
+#  - /srv/app/logs/java.log               # such as stack traces
+# On most systems /var/log/syslog, auth.log, messages and secure repeat the
+# journal. Collect one or the other, or everything counts twice.
+
+follow_links: false                       # A link could make the agent send a file it should not
+read_existing: false                      # true: on the first start, send old lines too
+state_dir: /var/lib/nabasiem-agent
+buffer_mb: 256                            # Kept on disk, compressed, while the server is away
+min_free_mb: 500                          # Stop buffering when the disk has less space than this

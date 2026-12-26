@@ -1,0 +1,24 @@
+id: f5
+description: Sign-ins and commands on F5 BIG-IP
+match:
+  pattern: { message: '\bAUDIT - (?:user |pid=\d+ user=)' }
+order: 85
+class_uid: 3002
+logsource: { product: f5, service: audit }
+extract:
+  - field: message
+    pattern: 'AUDIT - user \S+ - RAW: \S+: [Uu]ser=(?P<f5_user>[^\s(]+)\S* .*?\bhost=(?P<from_ip>[0-9A-Fa-f.:]+) failed to login'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: 'AUDIT - user \S+ - RAW: \S+: [Uu]ser=(?P<f5_user>[^\s(]+)\S* .*?\bhost=(?P<from_ip>[0-9A-Fa-f.:]+) attempts=\d+ start="[^"]*"\.?$'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'AUDIT - pid=\d+ user=(?P<f5_user>\S+) .*?status=\[(?P<f5_status>[^\]]*)\] cmd_data=(?P<f5_command>.*)$'
+    class_uid: 6003
+    set: { activity: command }
+map:
+  host: [host]
+  user: [f5_user]
+  src_ip: [from_ip]
+  cmdline: [f5_command]
+  message: [message]

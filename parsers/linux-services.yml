@@ -1,0 +1,58 @@
+id: linux-services
+description: Sign-ins to mail, file, database and VPN servers
+match:
+  format: syslog
+  equals: { app: [dovecot, imap-login, pop3-login, auth, postfix/smtpd, postfix/submission/smtpd, postfix/smtps/smtpd, vsftpd, proftpd, mysqld, mariadbd, postgres, openvpn, ovpn-server, exim, exim4, smbd, charon, charon-systemd, ipsec, charon-nm] }
+class_uid: 3002
+logsource: { product: linux, service: auth }
+extract:
+  - field: message
+    pattern: '(?:imap|pop3|submission|managesieve)-login: (?:Aborted login|Disconnected|Login aborted)[^<]*(?:auth failed|authentication failed)[^<]*user=<(?P<service_user>[^>]*)>.*?rip=(?P<from_ip>[0-9a-fA-F.:]+)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '(?:imap|pop3|submission|managesieve)-login: Login: user=<(?P<service_user>[^>]*)>.*?rip=(?P<from_ip>[0-9a-fA-F.:]+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '^warning: \S*\[(?P<from_ip>[0-9a-fA-F.:]+)\]: SASL \S+ authentication failed(?:.*sasl_username=(?P<service_user>\S+))?'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: 'client=\S*\[(?P<from_ip>[0-9a-fA-F.:]+)\](?::\d+)?, sasl_method=\S+, sasl_username=(?P<service_user>\S+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '^(?:\[pid \d+\] )?\[(?P<service_user>[^\]]*)\] FAIL LOGIN: Client "(?:::ffff:)?(?P<from_ip>[^"]+)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^(?:\[pid \d+\] )?\[(?P<service_user>[^\]]*)\] OK LOGIN: Client "(?:::ffff:)?(?P<from_ip>[^"]+)"'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '\[(?:::ffff:)?(?P<from_ip>[0-9a-fA-F.:]+)\]\)? ?-? ?USER (?P<service_user>\S+)(?: \(Login failed\)|: no such user)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "Access denied for user '(?P<service_user>[^']*)'@'(?P<from_ip>[^']*)'"
+    set: { activity: logon, outcome: failure }
+  # PostgreSQL names the address only when log_line_prefix has %h.
+  - field: message
+    pattern: '(?:(?P<from_ip>\d+\.\d+\.\d+\.\d+|[0-9a-f]*:[0-9a-f:]+)(?:\(\d+\))? .*)?FATAL: +(?:password|\S+) authentication failed for user "(?P<service_user>[^"]*)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "^(?P<from_ip>[0-9a-fA-F.:]+):\\d+ TLS Auth Error: Auth Username/Password verification failed for peer"
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^(?P<from_ip>[0-9a-fA-F.:]+):\d+ \[(?P<service_user>[^\]]+)\] Peer Connection Initiated'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: 'authenticator failed for .*?\[(?P<from_ip>[0-9a-fA-F.:]+)\](?::\d+)?: 535 .*?(?:\(set_id=(?P<service_user>[^)]*)\))?$'
+    set: { activity: logon, outcome: failure }
+  # strongSwan. A failed one does not say from where.
+  - field: message
+    pattern: '(?:EAP method \S+|XAuth authentication of|EAP authentication of) .*?(?:failed for peer |[\x27\x22])(?P<service_user>[^\s\x27\x22]+)(?:$|[\x27\x22].* failed)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: 'IKE_SA \S+ established between \S+?\.\.\.(?P<from_ip>[0-9a-fA-F.:]+)\[(?P<service_user>[^\]]*)\]'
+    set: { activity: logon, outcome: success }
+map:
+  host: [host]
+  user: [service_user]
+  src_ip: [from_ip]
+  message: [message]
+  pid: [pid]

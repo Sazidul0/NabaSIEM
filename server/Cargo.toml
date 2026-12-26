@@ -1,0 +1,95 @@
+[package]
+name = "nabasiem"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+description = "Light, open source SIEM: rules find threats, people make the decisions"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata.deb]
+maintainer = "The NabaSIEM contributors"
+section = "admin"
+extended-description = "Collects logs, finds threats with rules, groups them into incidents and proposes what to do. People decide."
+maintainer-scripts = "../packaging/server/"
+assets = [
+  ["target/release/nabasiem", "usr/bin/", "755"],
+  ["../target/packaging/nabasiem.service", "usr/lib/systemd/system/", "644"],
+  ["../target/packaging/nabasiem.yml", "etc/nabasiem/", "644"],
+  ["../agents.example.yml", "usr/share/doc/nabasiem/", "644"],
+  ["../SECURITY.md", "usr/share/doc/nabasiem/", "644"],
+  ["../NOTICE", "usr/share/doc/nabasiem/", "644"],
+  ["../rules/*.yml", "etc/nabasiem/rules/", "644"],
+  ["../parsers/*.yml", "etc/nabasiem/parsers/", "644"],
+]
+
+[package.metadata.generate-rpm]
+post_install_script = "packaging/server/postinst"
+pre_uninstall_script = "packaging/server/prerm"
+assets = [
+  { source = "target/release/nabasiem", dest = "/usr/bin/", mode = "755" },
+  { source = "target/packaging/nabasiem.service", dest = "/usr/lib/systemd/system/", mode = "644" },
+  { source = "target/packaging/nabasiem.yml", dest = "/etc/nabasiem/", mode = "644", config = "noreplace" },
+  { source = "agents.example.yml", dest = "/usr/share/doc/nabasiem/", mode = "644", doc = true },
+  { source = "SECURITY.md", dest = "/usr/share/doc/nabasiem/", mode = "644", doc = true },
+  { source = "NOTICE", dest = "/usr/share/doc/nabasiem/", mode = "644", doc = true },
+  { source = "rules/*.yml", dest = "/etc/nabasiem/rules/", mode = "644", config = "noreplace" },
+  { source = "parsers/*.yml", dest = "/etc/nabasiem/parsers/", mode = "644", config = "noreplace" },
+]
+
+[lints]
+workspace = true
+
+[features]
+default = ["dfir"]
+# Reads deep examinations, builds timelines and packs signed evidence. Leave it out with
+# --no-default-features, or switch it off in the settings (dfir.enabled).
+dfir = ["dep:object", "dep:tokio-util"]
+
+[dependencies]
+anyhow = "1"
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+axum = "0.8"
+axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+crc32fast = "1"
+flate2 = "1"
+hex = "0.4"
+http-body-util = "0.1"
+# These come along with axum. The nodes of a cluster talk to each other with them.
+hyper = { version = "1", features = ["client", "http1", "http2", "server"] }
+tower-service = "0.3"
+hyper-util = { version = "0.1", features = ["tokio"] }
+object = { version = "0.39", default-features = false, features = ["read_core", "pe", "elf"], optional = true }
+qrcodegen = "1.8"
+rand = "0.9"
+regex = "1"
+# Pinned: RSigma is below 1.0 and releases often. 0.21 is the newest that builds on
+# Rust 1.90 (0.31 needs 1.97). Upgrade on purpose, with tests.
+rsigma-eval = { version = "=0.21.0", features = ["daachorse-index"] }
+rsigma-parser = { version = "=0.21.0", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "signal", "sync", "time"] }
+# Comes along with axum-server anyway.
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-util = { version = "0.7", default-features = false, features = ["io"], optional = true }
+ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
+# The public certificates that ureq trusts, for mail servers, too.
+webpki-roots = "1"
+yaml_serde = "0.10"
+zstd = { version = "0.13", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "fs", "net", "process", "time"] }
+
+# The allocator that comes with musl halves the speed of a static build.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

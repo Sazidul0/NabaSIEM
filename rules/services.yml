@@ -1,0 +1,317 @@
+title: Google Warns Of An Attack By A State
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb001
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1566]
+logsource: { product: google_workspace }
+detection:
+  selection:
+    eventName: gov_attack_warning
+  condition: selection
+level: high
+---
+title: Google Account Locked Or Reported As Misused
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb002
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1078.004]
+logsource: { product: google_workspace }
+detection:
+  selection:
+    eventName: [account_disabled_hijacked, account_disabled_password_leak, account_disabled_spamming, account_disabled_spamming_through_relay, suspicious_login,
+      suspicious_login_less_secure_app, suspicious_programmatic_login, user_signed_out_due_to_suspicious_session_cookie]
+  condition: selection
+level: high
+---
+title: Mail Of A Google Account Sent On To Somebody Else
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb003
+status: experimental
+author: NabaSIEM
+description: All new mail also goes to an address outside of the company.
+tags: [attack.collection, attack.t1114.003]
+logsource: { product: google_workspace }
+detection:
+  selection:
+    eventName: email_forwarding_out_of_domain
+  condition: selection
+level: medium
+---
+title: Administrator Made In Google Workspace
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb004
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098.003]
+logsource: { product: google_workspace }
+detection:
+  selection:
+    eventName: [GRANT_ADMIN_PRIVILEGE, ASSIGN_ROLE, GRANT_DELEGATED_ADMIN_PRIVILEGES]
+  condition: selection
+falsepositives: [An administrator giving a colleague more rights]
+level: high
+---
+title: Application May Read All Of Google Workspace
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb005
+status: experimental
+author: NabaSIEM
+description: The application can act as every person of the company from now on, without a password.
+tags: [attack.persistence, attack.t1098.001]
+logsource: { product: google_workspace }
+detection:
+  selection:
+    eventName: AUTHORIZE_API_CLIENT_ACCESS
+  condition: selection
+level: high
+---
+title: Second Factor Removed From An Account By Its Owner
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb006
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.defense-evasion, attack.t1556.006]
+detection:
+  selection:
+    naba.activity: second_factor_removed
+  condition: selection
+falsepositives: [A person who gets a new telephone]
+level: low
+---
+title: Recording Of The Password Vault Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb010
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.008]
+logsource: { product: vault, service: audit }
+detection:
+  selection:
+    type: response
+    vault_path|startswith: sys/audit/
+    vault_operation: delete
+  failed:
+    naba.outcome: failure
+  condition: selection and not failed
+level: high
+---
+title: Somebody Makes A New Master Key For The Password Vault
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb011
+status: experimental
+author: NabaSIEM
+description: With it, everything in the vault can be read, and nobody is left out.
+tags: [attack.credential-access, attack.t1555, attack.t1552]
+logsource: { product: vault, service: audit }
+detection:
+  selection:
+    type: response
+    vault_path|startswith: [sys/generate-root, sys/rekey, sys/raw]
+    vault_operation: [create, update]
+  condition: selection
+falsepositives: [A planned change of the keys]
+level: high
+---
+title: Root Token Of The Password Vault Used
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb012
+status: experimental
+author: NabaSIEM
+description: It may do everything and should not exist after the first setup.
+tags: [attack.privilege-escalation, attack.t1078]
+logsource: { product: vault, service: audit }
+detection:
+  selection:
+    type: response
+    vault_policies: root
+  condition: selection
+falsepositives: [The first setup]
+level: medium
+---
+title: Secret Read From The Password Vault
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a1
+name: vault_read
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: vault, service: audit }
+detection:
+  selection:
+    type: response
+    vault_operation: read
+    vault_path|contains: /data/
+  failed:
+    naba.outcome: failure
+  condition: selection and not failed
+level: informational
+---
+title: Many Secrets Read From The Password Vault
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb013
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1555]
+correlation:
+  type: value_count
+  rules: [vault_read]
+  group-by: [naba.user, naba.src_ip]
+  timespan: 10m
+  condition: { field: vault_path, gte: 40 }
+falsepositives: [A backup of the vault]
+level: medium
+---
+title: Request Refused By The Password Vault
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a2
+name: vault_refused
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: vault, service: audit }
+detection:
+  selection:
+    type: response
+    error|contains: permission denied
+  condition: selection
+level: informational
+---
+title: Somebody Tries Out What The Password Vault Gives Away
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb014
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.credential-access, attack.t1555]
+correlation:
+  type: value_count
+  rules: [vault_refused]
+  group-by: [naba.src_ip]
+  timespan: 10m
+  condition: { field: vault_path, gte: 10 }
+level: medium
+---
+title: Virtual Machine Stopped Or Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a3
+name: machine_gone
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: proxmox }
+detection:
+  selection:
+    pve_task: [qmstop, qmdestroy, vzstop, vzdestroy]
+  condition: selection
+level: informational
+---
+title: Many Virtual Machines Stopped Or Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb020
+status: experimental
+author: NabaSIEM
+description: Extortionists do this before they encrypt the disks.
+tags: [attack.impact, attack.t1489, attack.t1485]
+correlation:
+  type: value_count
+  rules: [machine_gone]
+  group-by: [naba.user, naba.host]
+  timespan: 10m
+  condition: { field: pve_id, gte: 5 }
+falsepositives: [Maintenance of the whole server]
+level: high
+---
+title: File On Network Storage Deleted Or Renamed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a4
+name: nas_gone
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: nas }
+detection:
+  selection:
+    naba.activity: [delete, rename]
+  condition: selection
+level: informational
+---
+title: Many Files On Network Storage Deleted Or Renamed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb021
+status: experimental
+author: NabaSIEM
+description: This is what it looks like when somebody encrypts a storage server over the network.
+tags: [attack.impact, attack.t1486, attack.t1485]
+correlation:
+  type: value_count
+  rules: [nas_gone]
+  group-by: [naba.user, naba.host]
+  timespan: 5m
+  condition: { field: TargetFilename, gte: 200 }
+falsepositives: [A large folder was moved]
+level: high
+---
+title: New Administrator On A Network Device
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb030
+status: experimental
+author: NabaSIEM
+description: Attackers who get in through a gap in the device make themselves an account first.
+tags: [attack.persistence, attack.t1136.001]
+detection:
+  selection:
+    naba.activity: command
+    naba.cmdline|re: '(?i)^\s*(?:add system user\s|bind system user\s+\S+\s+superuser|set system login user\s+\S+\s+(?:class\s+super-user|authentication)|create auth user\s|username\s+\S+\s+privilege\s+15)'
+  condition: selection
+falsepositives: [An administrator giving a colleague access]
+level: high
+---
+title: Network Device Stops Recording
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb031
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.008]
+detection:
+  selection:
+    naba.activity: command
+    naba.cmdline|re: '(?i)^\s*(?:(?:rm|unbind|disable)\s+(?:audit\s+(?:syslog|nslog)|system global audit)|set audit (?:syslog|nslog)params\b.*-loglevel none|(?:delete|deactivate) system syslog|clear log\s|delete sys (?:syslog|log-config)|modify sys syslog remote-servers none)'
+  condition: selection
+level: high
+---
+title: Protection Found Something
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a5
+name: malware_seen
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  selection:
+    naba.activity: threat_found
+  condition: selection
+level: informational
+---
+title: Malware Found On Many Machines
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb032
+status: experimental
+author: NabaSIEM
+description: Something spreads, or many people opened the same mail.
+tags: [attack.execution, attack.t1204]
+correlation:
+  type: value_count
+  rules: [malware_seen]
+  group-by: [naba.source]
+  timespan: 1h
+  condition: { field: naba.host, gte: 5 }
+level: high
+---
+title: Sign-In Failed Without A Word From Where
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb0a6
+name: failed_nowhere
+status: experimental
+author: NabaSIEM
+description: Building block. These programs do not write the address down.
+detection:
+  selection:
+    naba.activity: logon
+    naba.outcome: failure
+    naba.src_ip: null
+    naba.source: [oracle, symantec, linux-services, eset]
+  condition: selection
+level: informational
+---
+title: Password Guessing Without A Known Address
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fb033
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1110]
+correlation:
+  type: event_count
+  rules: [failed_nowhere]
+  group-by: [naba.user, naba.host, naba.source]
+  timespan: 5m
+  condition: { gte: 10 }
+falsepositives: [A program with an old password]
+level: medium

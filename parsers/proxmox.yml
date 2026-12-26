@@ -1,0 +1,25 @@
+id: proxmox
+description: Sign-ins and tasks on Proxmox VE
+match:
+  format: syslog
+  equals: { app: [pvedaemon, pveproxy, pmgdaemon, proxmox-backup-api, proxmox-backup-proxy] }
+order: 85
+class_uid: 3002
+logsource: { product: proxmox, service: pvedaemon }
+extract:
+  - field: message
+    pattern: 'authentication failure; rhost=(?:\[?::ffff:)?(?P<from_ip>[0-9A-Fa-f.:]+)\]?(?::\d+)? user=(?P<pve_user>\S+)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "successful auth for user '(?P<pve_user>[^']*)'"
+    set: { activity: logon, outcome: success }
+  # UPID:machine:process:started:time:what:which:who:
+  - field: message
+    pattern: '^<(?P<pve_user>[^>]*)> starting task UPID:[^:]*:[^:]*:[^:]*:[^:]*:(?P<pve_task>[^:]*):(?P<pve_id>[^:]*):'
+    class_uid: 6003
+    set: { activity: machine_task }
+map:
+  host: [host]
+  user: [pve_user]
+  src_ip: [from_ip]
+  message: [message]

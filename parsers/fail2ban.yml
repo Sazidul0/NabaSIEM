@@ -1,0 +1,18 @@
+id: fail2ban
+description: Addresses that fail2ban shuts out
+match:
+  pattern: { message: '\[[\w.-]+\] (?:Restore )?(?:Ban|Unban) [0-9a-fA-F.:]+$' }
+order: 120
+class_uid: 4001
+logsource: { product: fail2ban }
+extract:
+  - field: message
+    pattern: '\[(?P<jail>[\w.-]+)\] (?:Restore )?Ban (?P<ban_ip>[0-9a-fA-F.:]+)$'
+    set: { activity: ban }
+  - field: message
+    pattern: '\[(?P<jail>[\w.-]+)\] Unban (?P<ban_ip>[0-9a-fA-F.:]+)$'
+    set: { activity: unban }
+map:
+  host: [host]
+  src_ip: [ban_ip]
+  message: [message]

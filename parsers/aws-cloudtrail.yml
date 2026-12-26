@@ -1,0 +1,31 @@
+id: aws-cloudtrail
+description: Everything that is done in an Amazon Web Services account
+match:
+  format: json
+  exists: [eventSource, eventName, eventTime, userIdentity]
+class_uid: 6003
+sensor: true
+logsource: { product: aws, service: cloudtrail }
+time: [eventTime]
+# The address can also be the name of an Amazon service.
+extract:
+  - field: sourceIPAddress
+    pattern: '^(?P<from_ip>[0-9a-fA-F]*[.:][0-9a-fA-F.:]+)$'
+map:
+  user: [userIdentity.userName, userIdentity.sessionContext.sessionIssuer.userName, userIdentity.arn, userIdentity.type]
+  src_ip: [from_ip]
+  activity: [eventName]
+  message: [errorMessage, eventName]
+by:
+  - field: errorCode
+    cases:
+      "*": { set: { outcome: failure } }
+  - field: eventName
+    cases:
+      ConsoleLogin: { class_uid: 3002, set: { activity: logon } }
+      CreateUser: { class_uid: 3001, set: { activity: create_user } }
+      DeleteUser: { class_uid: 3001, set: { activity: delete_user } }
+  - field: responseElements.ConsoleLogin
+    cases:
+      Success: { set: { outcome: success } }
+      Failure: { set: { outcome: failure } }

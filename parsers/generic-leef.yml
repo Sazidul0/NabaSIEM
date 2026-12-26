@@ -1,0 +1,35 @@
+id: generic-leef
+description: Any product that sends the format of IBM QRadar (LEEF), such as Trend Micro, Kaspersky, WatchGuard, F5 or Check Point
+order: 900
+match: { format: leef }
+class_uid: 4001
+sensor: true
+logsource: { category: firewall }
+time: [devTime]
+extract:
+  - field: msg
+    pattern: '(?i)\b(?:auth\w*|log[- ]?in|log[- ]?on|sign[- ]?in)\b.{0,120}\b(?:fail\w*|denied|reject\w*|incorrect|invalid)\b|\b(?:fail\w*|denied|reject\w*|incorrect|invalid)\b.{0,60}\b(?:authentication|log[- ]?in|log[- ]?on|sign[- ]?in)\b'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: cat
+    pattern: '(?i)\b(?:auth\w*|log[- ]?in|log[- ]?on|sign[- ]?in)\b.{0,40}\b(?:fail\w*|denied|reject\w*)\b|\b(?:fail\w*|denied|reject\w*)\b.{0,40}\b(?:authentication|log[- ]?in|log[- ]?on|sign[- ]?in)\b'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+# 10 is the worst.
+finding:
+  id: signature_id
+  title: cat
+  severity: sev
+  levels: { "0": none, "1": none, "2": none, "3": none, "4": low, "5": low, "6": low, "7": medium, "8": medium, "9": high, "10": high, "*": none }
+alias:
+  dst_port: [dstPort]
+  src_port: [srcPort]
+  name: [cat, msg]
+map:
+  host: [identHostName, devname, hostname, host_name, host]
+  user: [usrName, accountName]
+  src_ip: [src, identSrc]
+  dst_ip: [dst]
+  domain: [dhost]
+  hash: [fileHash, sha256]
+  message: [msg, reason, cat]

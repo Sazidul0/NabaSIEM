@@ -1,0 +1,18 @@
+id: vmware-shell
+description: Commands typed into the shell of VMware ESXi (shell.log)
+match:
+  format: syslog
+  equals: { app: [shell, ESXShell] }
+order: 60
+class_uid: 1007
+logsource: { product: vmware, service: shell }
+extract:
+  - field: message
+    pattern: '^\[(?P<shell_user>[^\]]*)\]: (?P<CommandLine>.*)$'
+    set: { activity: shell_command }
+map:
+  host: [host]
+  user: [shell_user]
+  cmdline: [CommandLine]
+  message: [message]
+  pid: [pid]

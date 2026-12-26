@@ -1,0 +1,222 @@
+# Sequences where every part alone is ordinary and the order gives an intruder away. Any other
+# mix of alerts needs no rule: the score of an incident counts how many steps of an attack it shows.
+title: Person Signs In Over The Network To Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a1
+name: net_logon
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4624
+    LogonType: [3, '3']
+    IpAddress|re: '\d'
+  other:
+    - TargetUserName|endswith: '$'
+    - TargetUserName: ANONYMOUS LOGON
+    - IpAddress|startswith: ['127.', '::1']
+    - naba.src_ip|fieldref: naba.dst_ip
+  condition: selection and not other
+level: informational
+---
+title: Service Or Task Made In Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a2
+name: made_start
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows }
+detection:
+  selection:
+    Channel: [Security, System]
+    naba.activity: [install_service, create_task]
+  # Drivers and Windows itself.
+  usual:
+    - ServiceType|contains: [kernel, driver, '0x1', '0x2']
+    - TaskName|startswith: '\Microsoft\Windows\'
+  condition: selection and not usual
+level: informational
+---
+title: Service Or Task Made Right After A Sign-In Over The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc001
+status: experimental
+author: NabaSIEM
+description: How tools such as psexec run something on another machine, whatever they call it.
+tags: [attack.lateral-movement, attack.execution, attack.t1021.002, attack.t1569.002, attack.t1053.005]
+correlation:
+  type: temporal_ordered
+  rules: [net_logon, made_start]
+  group-by: [naba.host]
+  timespan: 30s
+falsepositives: [Software that installs programs over the network]
+level: medium
+---
+title: Account Made By A Person
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a3
+name: made_account
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection: { EventID: 4720 }
+  setup: { SubjectUserSid: S-1-5-18 }
+  condition: selection and not setup
+level: informational
+---
+title: Account Added To A Group That Rules
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a4
+name: made_admin
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: [4728, 4732, 4756]
+    TargetSid|re: '^S-1-5-(?:32-(?:544|548|549|551|555|580)|21-[\d-]+-(?:512|518|519|520|526|527))$'
+  condition: selection
+level: informational
+---
+title: New Account Becomes An Administrator At Once
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc002
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1136, attack.t1098.007]
+correlation:
+  type: temporal_ordered
+  rules: [made_account, made_admin]
+  aliases:
+    who: { made_account: TargetSid, made_admin: MemberSid }
+  group-by: [naba.host, who]
+  timespan: 1h
+falsepositives: [A new administrator starts work]
+level: high
+---
+title: Program Written By Something That Fetches
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a5
+name: fetched
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: file_event }
+detection:
+  who:
+    Image|re: '(?i)[\\/](?:curl|wget|certutil|bitsadmin|powershell|pwsh|mshta|wscript|cscript|python[\d.]*|perl|scp|sftp-server|ftp|winword|excel|powerpnt|outlook|onenote|msiexec|rundll32|regsvr32|esentutl|desktopimgdownldr)(?:\.exe)?$'
+  condition: who
+level: informational
+---
+title: Program Started From A Folder Of A Person
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a6
+name: started_loose
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: process_creation }
+detection:
+  selection:
+    Image|contains: ['/tmp/', '/dev/shm/', '/home/', '/root/', '\Users\', '\Temp\', '\ProgramData\', '\PerfLogs\']
+  condition: selection
+level: informational
+---
+title: Program Fetched By A Script And Started
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc003
+status: experimental
+author: NabaSIEM
+description: The file that a script, a command or a document wrote was run minutes later.
+tags: [attack.execution, attack.command-and-control, attack.t1105, attack.t1204.002, attack.t1059]
+correlation:
+  type: temporal_ordered
+  rules: [fetched, started_loose]
+  aliases:
+    path: { fetched: TargetFilename, started_loose: Image }
+  group-by: [naba.host, path]
+  timespan: 30m
+falsepositives: [Scripts that install software]
+level: high
+---
+title: Person Signed In From Another Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a7
+name: came_in
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  selection:
+    naba.activity: logon
+    naba.outcome: success
+    naba.src_ip|re: '^[0-9A-Fa-f]*[.:][0-9A-Fa-f.:]+$'
+    naba.user|re: '[^$]$'
+  itself:
+    naba.src_ip|cidr: ['127.0.0.0/8', '::1/128']
+  condition: selection and not itself
+level: informational
+---
+title: One Person Signs In To Many Machines In Minutes
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc004
+status: experimental
+author: NabaSIEM
+description: A stolen password or key is being tried everywhere, or used everywhere.
+tags: [attack.lateral-movement, attack.t1021, attack.t1078]
+correlation:
+  type: value_count
+  rules: [came_in]
+  group-by: [naba.user, naba.src_ip]
+  timespan: 10m
+  condition: { field: naba.host, gte: 15 }
+falsepositives: [Ansible and other tools that manage machines, scanners with a password]
+level: high
+---
+title: Account Locked Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a8
+name: locked_out
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  selection: { naba.activity: lockout }
+  condition: selection
+level: informational
+---
+title: Many Accounts Locked Out At Once
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc005
+status: experimental
+author: NabaSIEM
+description: Somebody tries passwords for everybody, or wants to keep everybody out.
+tags: [attack.credential-access, attack.impact, attack.t1110.003, attack.t1531]
+correlation:
+  type: value_count
+  rules: [locked_out]
+  group-by: [naba.host]
+  timespan: 15m
+  condition: { field: naba.user, gte: 6 }
+level: high
+---
+title: Account Of Another Person Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc0a9
+name: account_hit
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    naba.activity: [reset_password, disable_user, delete_user]
+  condition: selection
+level: informational
+---
+title: One Person Resets Or Removes Many Accounts
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fc006
+status: experimental
+author: NabaSIEM
+description: Done to keep everybody out while files are being encrypted, or in anger.
+tags: [attack.impact, attack.t1531]
+correlation:
+  type: value_count
+  rules: [account_hit]
+  group-by: [naba.host, SubjectUserName]
+  timespan: 10m
+  condition: { field: TargetUserName, gte: 10 }
+falsepositives: [The help desk after an incident, the end of a school year]
+level: high

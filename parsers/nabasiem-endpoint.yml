@@ -1,0 +1,78 @@
+id: nabasiem-endpoint
+description: >
+  What the NabaSIEM agent sees on a machine itself: programs, connections, file
+  changes and changes to accounts, services and software. Fields carry the names
+  public Sigma rules use.
+order: 2
+match: { format: json, exists: [nabasiem_event], origin: [nabasiem-agent] }
+class_uid: 5001
+logsource: { service: nabasiem }
+time: [Time]
+extract:
+  # Public rules for Windows look for "SHA256=..." in Hashes.
+  - field: Hashes
+    pattern: '(?i)SHA256=(?P<sha256>[0-9A-F]{64})'
+by:
+  - field: os
+    cases:
+      linux: { product: linux }
+      windows: { product: windows }
+  - field: nabasiem_event
+    cases:
+      process_start: { class_uid: 1007, category: process_creation, set: { activity: launch } }
+      # Already running when the agent first saw it, or a copy that never started a program.
+      process_seen: { class_uid: 1007, set: { activity: seen } }
+      process_end: { class_uid: 1007, category: process_termination, set: { activity: terminate } }
+      connect: { class_uid: 4001, category: network_connection, set: { activity: connect } }
+      accept: { class_uid: 4001, category: network_connection, set: { activity: accept } }
+      listen: { class_uid: 4001, set: { activity: listen } }
+      file_create: { class_uid: 1001, category: file_event, set: { activity: create } }
+      file_write: { class_uid: 1001, category: file_event, set: { activity: write } }
+      file_rename: { class_uid: 1001, category: file_rename, set: { activity: rename } }
+      file_delete: { class_uid: 1001, category: file_delete, set: { activity: delete } }
+      file_mode: { class_uid: 1001, category: file_change, set: { activity: change_mode } }
+      # Found by comparing with the last look, so nobody saw who did it.
+      file_added: { class_uid: 1001, category: file_event, set: { activity: added } }
+      file_changed: { class_uid: 1001, category: file_event, set: { activity: changed } }
+      file_removed: { class_uid: 1001, category: file_delete, set: { activity: removed } }
+      module_load: { class_uid: 1005, category: driver_load, set: { activity: load_module } }
+      trace: { class_uid: 1007, category: process_access, set: { activity: trace } }
+      became_root: { class_uid: 1007, set: { activity: became_root } }
+      # A variable that a program was started with, and that makes it load or forget something.
+      environment: { class_uid: 5019, set: { activity: environment } }
+      # What somebody did to the file in which a shell keeps what was typed.
+      history_emptied: { class_uid: 1008, set: { activity: history_emptied } }
+      history_shortened: { class_uid: 1008, set: { activity: history_shortened } }
+      history_removed: { class_uid: 1008, set: { activity: history_removed } }
+      history_linked: { class_uid: 1008, set: { activity: history_linked } }
+      # The agent's first look at the files it watches.
+      baseline: { class_uid: 1008, set: { activity: first_look } }
+      # How often something happened that is no longer listed one by one.
+      repeated: { set: { activity: repeated } }
+      inventory: { class_uid: 5001, set: { activity: inventory } }
+      user_added: { class_uid: 3001, set: { activity: create_user } }
+      user_changed: { class_uid: 3001, set: { activity: change_user } }
+      user_removed: { class_uid: 3001, set: { activity: delete_user } }
+      admin_added: { class_uid: 3006, set: { activity: add_to_group } }
+      admin_removed: { class_uid: 3006, set: { activity: remove_from_group } }
+      port_opened: { class_uid: 5019, set: { activity: port_opened } }
+      port_closed: { class_uid: 5019, set: { activity: port_closed } }
+      autorun_added: { class_uid: 5019, set: { activity: autorun_added } }
+      autorun_changed: { class_uid: 5019, set: { activity: autorun_changed } }
+      autorun_removed: { class_uid: 5019, set: { activity: autorun_removed } }
+      package_added: { class_uid: 5019, set: { activity: package_added } }
+      package_changed: { class_uid: 5019, set: { activity: package_changed } }
+      package_removed: { class_uid: 5019, set: { activity: package_removed } }
+      setting_weakened: { class_uid: 5019, set: { activity: setting_weakened } }
+      module_added: { class_uid: 5019, set: { activity: module_added } }
+      module_removed: { class_uid: 5019, set: { activity: module_removed } }
+map:
+  user: [User, TargetUserName]
+  process: [Image]
+  cmdline: [CommandLine]
+  src_ip: [SourceIp]
+  dst_ip: [DestinationIp]
+  hash: [sha256]
+  pid: [ProcessId]
+  ppid: [ParentProcessId]
+  message: [message]

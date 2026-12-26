@@ -1,0 +1,27 @@
+# Carries out what people approve in the console. 'nabasiem-agent install' sets it
+# up when the settings list something under 'respond', and removes it otherwise.
+[Unit]
+Description=NabaSIEM response
+After=network-online.target nftables.service firewalld.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/nabasiem-agent respond --config /etc/nabasiem-agent/agent.yml
+Restart=always
+RestartSec=5
+TimeoutStopSec=90
+
+# Has to be root: it stops programs, locks accounts and sets firewall rules. So it
+# is a program of its own, which reads no logs. All it takes from the network are
+# the replies of the server, and it knows a fixed list of measures.
+UMask=0077
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+LimitCORE=0
+LimitNOFILE=4096
+MemoryMax=1G
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

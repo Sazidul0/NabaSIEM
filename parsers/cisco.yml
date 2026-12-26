@@ -1,0 +1,54 @@
+id: cisco
+description: Cisco ASA and Firepower firewalls, IOS routers and switches
+match:
+  pattern:
+    message: '%(?:ASA|FTD|PIX|[A-Z0-9_]+)-(?:[A-Z0-9_]+-)?\d-[A-Z0-9_]+: '
+order: 80
+class_uid: 4001
+sensor: true
+logsource: { product: cisco, service: aaa }
+extract:
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>1130(?:05|15)): AAA user authentication Rejected.*? user = (?P<cisco_user>[^:]*?)(?: : user IP = (?P<from_ip>\S+)|\s*$)'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>605004): Login denied from (?P<from_ip>[^\s/]+)/\S+ to \S+ for user "?(?P<cisco_user>[^"]*)"?'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>605005): Login permitted from (?P<from_ip>[^\s/]+)/\S+ to \S+ for user "?(?P<cisco_user>[^"]*)"?'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>113039|722022|716001): Group <[^>]*> User <(?P<cisco_user>[^>]*)> IP <(?P<from_ip>[^>]*)> (?:AnyConnect parent session started|WebVPN session started|TCP SVC connection established)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>716039): Group <[^>]*> User <(?P<cisco_user>[^>]*)> IP <(?P<from_ip>[^>]*)> Authentication: rejected'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: "%(?:ASA|FTD|PIX)-(?P<cisco_level>\\d)-(?P<cisco_id>11100[89]|111010): User '(?P<cisco_user>[^']*)'(?:, running '[^']*' from IP (?P<from_ip>[^,\\s]+),)? executed (?:the |cmd: )?'?(?P<cisco_command>.*?)'?(?: command\\.)?$"
+    set: { activity: command }
+  - field: message
+    pattern: '%(?:ASA|FTD|PIX)-(?P<cisco_level>\d)-(?P<cisco_id>106\d{3}): .*?(?:[Dd]en(?:y|ied)).*? (?:src |from )(?:[^\s:]+:)?(?P<from_ip>[0-9a-fA-F.:]+?)/(?P<src_port>\d+).*?(?:dst |to )(?:[^\s:]+:)?(?P<to_ip>[0-9a-fA-F.:]+?)/(?P<dst_port>\d+)'
+    set: { activity: deny }
+  - field: message
+    pattern: '%SEC_LOGIN-\d-LOGIN_FAILED: Login failed \[user: (?P<cisco_user>[^\]]*)\] \[Source: (?P<from_ip>[^\]]*)\]'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '%SEC_LOGIN-\d-LOGIN_SUCCESS: Login Success \[user: (?P<cisco_user>[^\]]*)\] \[Source: (?P<from_ip>[^\]]*)\]'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '%SYS-5-CONFIG_I: Configured from (?P<cisco_command>\S+) by (?P<cisco_user>\S+) on \S+ \((?P<from_ip>[^)]+)\)'
+    set: { activity: configure }
+map:
+  host: [host]
+  user: [cisco_user]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  cmdline: [cisco_command]
+  message: [message]
+by:
+  - field: cisco_id
+    cases:
+      "106023": { service: traffic }
+      "106001": { service: traffic }
+      "106006": { service: traffic }
+      "106015": { service: traffic }

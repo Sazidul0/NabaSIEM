@@ -1,0 +1,265 @@
+id: windows
+description: >
+  Windows event logs as JSON: native layout (Event.System / Event.EventData),
+  Winlogbeat, or flat. Service and category names follow the Sigma convention,
+  so public Sigma rules apply unchanged.
+order: 50
+match:
+  format: json
+  any: [Channel, Event.System.Channel, winlog.channel]
+# "*" lifts from every object inside: UserData wraps its fields once more.
+lift: [Event.System, Event.EventData, "Event.UserData.*", EventData, "UserData.*", winlog, winlog.event_data, "winlog.user_data"]
+# Sigma rules expect these names. Filled in when the event uses another one.
+alias:
+  Channel: [winlog.channel]
+  EventID: ["EventID.#text", winlog.event_id]
+  Computer: [winlog.computer_name, Hostname, host.name]
+  Provider_Name: ["Provider.#attributes.Name", Provider.Name, winlog.provider_name, SourceName]
+  # Event 4688 is the built-in version of Sysmon event 1.
+  Image: [NewProcessName]
+  ParentImage: [ParentProcessName]
+  # Values without names.
+  Data: ["Data.#text"]
+logsource: { product: windows }
+extract:
+  - field: Hashes
+    pattern: '(?i)SHA256=(?P<SHA256>[0-9A-F]{64})'
+  # Old PowerShell: the script first, then what was started.
+  - field: Data
+    pattern: '(?s)^(?P<ScriptBlockText>.*\S)\s+DetailSequence=.*?HostApplication=(?P<CommandLine>[^\r\n]+)'
+  - field: Data
+    pattern: '(?s)NewEngineState=Available.*HostApplication=(?P<CommandLine>[^\r\n]+)'
+  # A sign-in at Microsoft SQL Server: who, why not, and from where.
+  - field: Data
+    pattern: '(?s)^(?P<TargetUserName>[^\n]+)\n.*\[CLIENT: (?P<IpAddress>[0-9A-Fa-f.:]+)\]'
+  # Remote desktop has "LOCAL" here when somebody sits in front of the machine.
+  - field: Address
+    pattern: '^(?P<IpAddress>[0-9A-Fa-f]*[.:][0-9A-Fa-f.:]+)$'
+  - field: Param3
+    pattern: '^(?P<IpAddress>[0-9A-Fa-f]*[.:][0-9A-Fa-f.:]+)$'
+  - field: ClientIP
+    pattern: '^\[?(?P<IpAddress>[0-9A-Fa-f.:]+?)\]?:\d+$'
+time: [UtcTime, "TimeCreated.#attributes.SystemTime", TimeCreated.SystemTime, TimeCreated, "@timestamp"]
+by:
+  - field: Channel
+    cases:
+      "Security": { service: security }
+      "System": { service: system }
+      "Application": { service: application }
+      "Microsoft-Windows-Sysmon/Operational": { service: sysmon }
+      "Microsoft-Windows-PowerShell/Operational": { service: powershell }
+      "PowerShellCore/Operational": { service: powershell }
+      "Windows PowerShell": { service: powershell-classic }
+      "Microsoft-Windows-TaskScheduler/Operational": { service: taskscheduler }
+      "Microsoft-Windows-WMI-Activity/Operational": { service: wmi }
+      "Microsoft-Windows-Windows Defender/Operational": { service: windefend }
+      "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall": { service: firewall-as }
+      "Microsoft-Windows-Bits-Client/Operational": { service: bits-client }
+      "Microsoft-Windows-NTLM/Operational": { service: ntlm }
+      "Microsoft-Windows-AppLocker/MSI and Script": { service: applocker }
+      "Microsoft-Windows-AppLocker/EXE and DLL": { service: applocker }
+      "Microsoft-Windows-AppLocker/Packaged app-Deployment": { service: applocker }
+      "Microsoft-Windows-AppLocker/Packaged app-Execution": { service: applocker }
+      "Microsoft-Windows-CodeIntegrity/Operational": { service: codeintegrity-operational }
+      "Microsoft-Windows-Security-Mitigations/Kernel Mode": { service: security-mitigations }
+      "Microsoft-Windows-Security-Mitigations/User Mode": { service: security-mitigations }
+      "Microsoft-Windows-SmbClient/Security": { service: smbclient-security }
+      "Microsoft-Windows-SmbClient/Connectivity": { service: smbclient-connectivity }
+      "Microsoft-Windows-SMBServer/Connectivity": { service: smbserver-connectivity }
+      "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational": { service: terminalservices-localsessionmanager }
+      "Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational": { service: terminalservices-remoteconnectionmanager }
+      "Microsoft-Windows-TerminalServices-RDPClient/Operational": { service: terminalservices-rdpclient }
+      "Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational": { service: rdpcorets }
+      "Microsoft-Windows-WinRM/Operational": { service: winrm }
+      "OpenSSH/Operational": { service: openssh }
+      "DNS Server": { service: dns-server }
+      "Microsoft-Windows-DNS Client Events/Operational": { service: dns-client }
+      "Microsoft-Windows-DHCP-Server/Operational": { service: dhcp }
+      "Microsoft-Windows-LDAP-Client/Debug": { service: ldap }
+      "Microsoft-Windows-LSA/Operational": { service: lsa-server }
+      "Microsoft-Windows-CAPI2/Operational": { service: capi2 }
+      "Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational": { service: certificateservicesclient-lifecycle-system }
+      "MSExchange Management": { service: msexchange-management }
+      "Microsoft-IIS-Configuration/Operational": { service: iis-configuration }
+      "Microsoft-ServiceBus-Client/Admin": { service: microsoft-servicebus-client }
+      "Microsoft-ServiceBus-Client/Operational": { service: microsoft-servicebus-client }
+      "Microsoft-Windows-AppXDeploymentServer/Operational": { service: appxdeployment-server }
+      "Microsoft-Windows-AppxPackaging/Operational": { service: appxpackaging-om }
+      "Microsoft-Windows-AppModel-Runtime/Admin": { service: appmodel-runtime }
+      "Microsoft-Windows-Shell-Core/Operational": { service: shell-core }
+      "Microsoft-Windows-Diagnosis-Scripted/Operational": { service: diagnosis-scripted }
+      "Microsoft-Windows-DriverFrameworks-UserMode/Operational": { service: driver-framework }
+      "Microsoft-Windows-PrintService/Admin": { service: printservice-admin }
+      "Microsoft-Windows-PrintService/Operational": { service: printservice-operational }
+      "Microsoft-Windows-BitLocker/BitLocker Management": { service: bitlocker }
+      "Microsoft-Windows-Ntfs/Operational": { service: ntfs }
+      "Microsoft-Windows-VHDMP/Operational": { service: vhdmp }
+      "Microsoft-Windows-SENSE/Operational": { service: sense }
+  - service: sysmon
+    field: EventID
+    cases:
+      "1": { class_uid: 1007, category: process_creation, set: { activity: launch } }
+      "2": { category: file_change }
+      "3": { class_uid: 4001, category: network_connection, set: { activity: connect } }
+      "4": { category: sysmon_status }
+      "5": { class_uid: 1007, category: process_termination, set: { activity: terminate } }
+      "6": { category: driver_load }
+      "7": { category: image_load }
+      "8": { category: create_remote_thread }
+      "9": { category: raw_access_thread }
+      "10": { category: process_access }
+      "11": { class_uid: 1001, category: file_event, set: { activity: create } }
+      "13": { class_uid: 201002, category: registry_set, set: { activity: set } }
+      "14": { category: registry_rename }
+      "15": { category: create_stream_hash }
+      "16": { category: sysmon_status }
+      "17": { category: pipe_created }
+      "18": { category: pipe_created }
+      "19": { category: wmi_event }
+      "20": { category: wmi_event }
+      "21": { category: wmi_event }
+      "22": { class_uid: 4003, category: dns_query, set: { activity: dns } }
+      "23": { class_uid: 1001, category: file_delete, set: { activity: delete } }
+      "24": { category: clipboard_change }
+      "25": { category: process_tampering }
+      "26": { class_uid: 1001, category: file_delete_detected, set: { activity: delete } }
+      "27": { category: file_block_executable }
+      "28": { category: file_block_shredding }
+      "29": { category: file_executable_detected }
+      "255": { category: sysmon_error }
+  # Somebody else opened this connection. The machine only answers.
+  - service: sysmon
+    field: Initiated
+    cases:
+      "false": { set: { activity: accept } }
+  # Sysmon event 12 covers both creating and deleting a registry key.
+  - service: sysmon
+    field: EventType
+    cases:
+      CreateKey: { category: registry_add }
+      DeleteKey: { category: registry_delete }
+      DeleteValue: { category: registry_delete }
+  - service: security
+    field: EventID
+    cases:
+      "1102": { class_uid: 1008, set: { activity: clear_log } }
+      "4624": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "4625": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "4634": { class_uid: 3002, set: { activity: logoff } }
+      "4648": { class_uid: 3002, set: { activity: logon_other_credentials } }
+      "4688": { class_uid: 1007, category: process_creation, set: { activity: launch } }
+      "4689": { class_uid: 1007, set: { activity: terminate } }
+      "4697": { class_uid: 1006, set: { activity: install_service } }
+      "4698": { class_uid: 1006, set: { activity: create_task } }
+      "4719": { class_uid: 1008, set: { activity: change_audit_rules } }
+      "4720": { class_uid: 3001, set: { activity: create_user } }
+      "4724": { class_uid: 3001, set: { activity: reset_password } }
+      "4725": { class_uid: 3001, set: { activity: disable_user } }
+      "4722": { class_uid: 3001, set: { activity: enable_user } }
+      "4723": { class_uid: 3001, set: { activity: change_password } }
+      "4726": { class_uid: 3001, set: { activity: delete_user } }
+      "4728": { class_uid: 3006, set: { activity: add_to_group } }
+      "4732": { class_uid: 3006, set: { activity: add_to_group } }
+      "4729": { class_uid: 3006, set: { activity: remove_from_group } }
+      "4733": { class_uid: 3006, set: { activity: remove_from_group } }
+      "4757": { class_uid: 3006, set: { activity: remove_from_group } }
+      "4738": { class_uid: 3001, set: { activity: change_user } }
+      "4740": { class_uid: 3001, set: { activity: lockout } }
+      "4741": { class_uid: 3001, set: { activity: create_computer } }
+      "4742": { class_uid: 3001, set: { activity: change_computer } }
+      "4767": { class_uid: 3001, set: { activity: unlock_user } }
+      "4781": { class_uid: 3001, set: { activity: rename_user } }
+      "4699": { class_uid: 1006, set: { activity: delete_task } }
+      "4702": { class_uid: 1006, set: { activity: change_task } }
+      "4768": { set: { activity: ticket, outcome: failure } }
+      "4769": { set: { activity: service_ticket, outcome: failure } }
+      "4776": { set: { activity: check_password, outcome: failure } }
+      "5136": { set: { activity: change_directory } }
+      "5140": { set: { activity: open_share } }
+      "5145": { set: { activity: open_share } }
+      "4756": { class_uid: 3006, set: { activity: add_to_group } }
+      "4771": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+  # Kerberos and NTLM tell with a number how it ended.
+  - service: security
+    when: { EventID: "4768" }
+    field: Status
+    cases:
+      "0x0": { set: { outcome: success } }
+  - service: security
+    when: { EventID: "4769" }
+    field: Status
+    cases:
+      "0x0": { set: { outcome: success } }
+  - service: security
+    when: { EventID: "4776" }
+    field: Status
+    cases:
+      "0x0": { set: { outcome: success } }
+  - service: application
+    field: EventID
+    cases:
+      "18456": { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      "18453": { class_uid: 3002, set: { activity: logon, outcome: success } }
+      "18454": { class_uid: 3002, set: { activity: logon, outcome: success } }
+  - service: taskscheduler
+    field: EventID
+    cases:
+      "106": { class_uid: 1006, set: { activity: create_task } }
+      "140": { class_uid: 1006, set: { activity: change_task } }
+      "141": { class_uid: 1006, set: { activity: delete_task } }
+      "142": { class_uid: 1006, set: { activity: disable_task } }
+  - service: winrm
+    field: EventID
+    cases:
+      "91": { set: { activity: remote_shell } }
+      "169": { set: { activity: remote_shell } }
+  - service: terminalservices-localsessionmanager
+    field: EventID
+    cases:
+      "21": { set: { activity: desktop_opened } }
+      "24": { set: { activity: desktop_closed } }
+      "25": { set: { activity: desktop_opened } }
+  - service: system
+    field: EventID
+    cases:
+      "104": { class_uid: 1008, set: { activity: clear_log } }
+      "7045": { class_uid: 1006, set: { activity: install_service } }
+  - service: powershell
+    field: EventID
+    cases:
+      "4103": { category: ps_module }
+      "4104": { category: ps_script }
+  - service: powershell-classic
+    field: EventID
+    cases:
+      "400": { category: ps_classic_start }
+      "600": { category: ps_classic_provider_start }
+      "800": { category: ps_classic_script }
+  - service: windefend
+    field: EventID
+    cases:
+      "1006": { class_uid: 2004, set: { activity: threat_found } }
+      "1007": { class_uid: 2004, set: { activity: threat_handled } }
+      "1008": { class_uid: 2004, set: { activity: threat_left } }
+      "1013": { class_uid: 1008, set: { activity: clear_log } }
+      "1015": { class_uid: 2004, set: { activity: threat_found } }
+      "1116": { class_uid: 2004, set: { activity: threat_found } }
+      "1117": { class_uid: 2004, set: { activity: threat_handled } }
+      "1118": { class_uid: 2004, set: { activity: threat_left } }
+      "1119": { class_uid: 2004, set: { activity: threat_left } }
+      "5001": { class_uid: 2004, set: { activity: protection_off } }
+      "5007": { class_uid: 2004, set: { activity: protection_changed } }
+      "5010": { class_uid: 2004, set: { activity: protection_off } }
+      "5012": { class_uid: 2004, set: { activity: protection_off } }
+map:
+  host: [Computer]
+  user: [User, TargetUserName, SubjectUserName, DetectionUser]
+  process: [Image, ProcessName]
+  cmdline: [CommandLine]
+  src_ip: [SourceIp, IpAddress]
+  dst_ip: [DestinationIp]
+  domain: [QueryName]
+  hash: [SHA256]
+  # In event 4688 the new process has its own field, and ProcessId is its parent.
+  pid: [NewProcessId, ProcessId]
+  ppid: [ParentProcessId, ProcessId]

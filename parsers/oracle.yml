@@ -1,0 +1,25 @@
+id: oracle
+description: The unified audit trail of Oracle Database, sent to syslog. It does not say from where somebody came
+match:
+  pattern: { message: '\bDBUSER:"[^"]*" CURUSER:"[^"]*" ACTION:"\d+" RETCODE:"\d+"' }
+order: 85
+class_uid: 3002
+logsource: { product: oracle, service: audit }
+extract:
+  - field: message
+    pattern: '\bDBUSER:"(?P<ora_user>[^"]*)" CURUSER:"[^"]*" ACTION:"(?P<ora_action>\d+)" RETCODE:"(?P<ora_code>\d+)"(?: SCHEMA:"(?P<ora_schema>[^"]*)" OBJNAME:"(?P<ora_object>[^"]*)")?'
+map:
+  host: [host]
+  user: [ora_user]
+  message: [message]
+by:
+  - when: { ora_action: "100" }
+    field: ora_code
+    cases:
+      "0": { set: { activity: logon, outcome: success } }
+      "*": { set: { activity: logon, outcome: failure } }
+  - field: ora_action
+    cases:
+      "17": { class_uid: 6003, set: { activity: grant } }
+      "51": { class_uid: 3001, set: { activity: create_user } }
+      "53": { class_uid: 3001, set: { activity: delete_user } }

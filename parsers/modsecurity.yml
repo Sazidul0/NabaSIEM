@@ -1,0 +1,22 @@
+id: modsecurity
+description: ModSecurity, in the error log of Apache or nginx
+match:
+  pattern: { message: 'ModSecurity: (?:Warning|Access denied)' }
+order: 40
+class_uid: 4002
+logsource: { product: modsecurity, service: waf }
+extract:
+  - field: message
+    pattern: '\[client (?P<waf_ip>[0-9a-fA-F.:]+?)(?::\d+)?\] ModSecurity: Access denied with code (?P<waf_status>\d+).*?\[id "(?P<waf_rule>\d+)"\](?:.*?\[msg "(?P<waf_text>[^"]*)"\])?(?:.*?\[severity "(?P<waf_severity>\w+)"\])?(?:.*?\[hostname "(?P<waf_site>[^"]*)"\])?(?:.*?\[uri "(?P<waf_uri>[^"]*)"\])?'
+    set: { activity: waf_block, outcome: failure }
+  # nginx puts the client at the end.
+  - field: message
+    pattern: 'ModSecurity: Access denied with code (?P<waf_status>\d+).*?\[id "(?P<waf_rule>\d+)"\](?:.*?\[msg "(?P<waf_text>[^"]*)"\])?(?:.*?\[severity "(?P<waf_severity>\w+)"\])?.*client: (?P<waf_ip>[0-9a-fA-F.:]+)'
+    set: { activity: waf_block, outcome: failure }
+  - field: message
+    pattern: '\[client (?P<waf_ip>[0-9a-fA-F.:]+?)(?::\d+)?\] ModSecurity: Warning.*?\[id "(?P<waf_rule>\d+)"\](?:.*?\[msg "(?P<waf_text>[^"]*)"\])?'
+    set: { activity: waf_warning }
+map:
+  src_ip: [waf_ip]
+  domain: [waf_site]
+  message: [waf_text, message]

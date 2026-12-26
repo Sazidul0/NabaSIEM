@@ -1,0 +1,10 @@
+# Settings for trying the product out. Not for production: incidents are
+# reviewed after 5 seconds instead of 30 minutes.
+listen: 127.0.0.1:7443
+syslog_listen: 127.0.0.1:5514
+data_dir: data/demo
+triage:
+  settle_secs: 5
+policy:
+  protected:
+    - { kind: host, value: dc01 }

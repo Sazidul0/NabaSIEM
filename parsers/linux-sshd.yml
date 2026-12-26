@@ -1,0 +1,27 @@
+id: linux-sshd
+description: OpenSSH server messages over syslog
+match:
+  format: syslog
+  equals: { app: [sshd, sshd-session] }
+class_uid: 3002
+logsource: { product: linux, service: sshd }
+extract:
+  # A client offers one key after the other until one fits. That is no guessing.
+  - field: message
+    pattern: '^(?:message repeated \d+ times: \[ )?Failed (?:publickey|none|hostbased) for (?:invalid user )?(?P<ssh_user>.*) from (?P<ssh_ip>\S+) port (?P<ssh_port>\d+)'
+    set: { activity: offer_key, outcome: unknown }
+  - field: message
+    pattern: '^(?:message repeated \d+ times: \[ )?Failed \S+ for (?:invalid user )?(?P<ssh_user>.*) from (?P<ssh_ip>\S+) port (?P<ssh_port>\d+)(?: ssh2)?\]?$'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^Accepted (?P<auth_method>\S+) for (?P<ssh_user>.*) from (?P<ssh_ip>\S+) port (?P<ssh_port>\d+)'
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '^Invalid user (?P<ssh_user>.*) from (?P<ssh_ip>\S+)'
+    set: { activity: invalid_user }
+map:
+  host: [host]
+  user: [ssh_user]
+  src_ip: [ssh_ip]
+  message: [message]
+  pid: [pid]

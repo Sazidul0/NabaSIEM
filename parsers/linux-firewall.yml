@@ -1,0 +1,18 @@
+id: linux-firewall
+description: Packets that iptables, nftables, ufw or firewalld logged
+match:
+  format: syslog
+  pattern:
+    message: '\bIN=\S* OUT=\S* .*\bSRC=\S+ DST=\S+ .*\bPROTO='
+order: 80
+class_uid: 4001
+logsource: { product: linux, service: firewall, category: firewall }
+extract:
+  - field: message
+    pattern: '^(?:\[[\s\d.]+\] ?)?\[?(?P<fw_prefix>[^\]=]*?)\]? ?IN=(?P<in_if>\S*) OUT=(?P<out_if>\S*) .*\bSRC=(?P<from_ip>\S+) DST=(?P<to_ip>\S+) .*\bPROTO=(?P<proto>\S+)(?: SPT=(?P<src_port>\d+) DPT=(?P<dst_port>\d+))?'
+map:
+  host: [host]
+  src_ip: [from_ip]
+  dst_ip: [to_ip]
+  activity: [fw_prefix]
+  message: [message]

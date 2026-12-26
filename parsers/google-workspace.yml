@@ -1,0 +1,25 @@
+id: google-workspace
+description: Activities of Google Workspace, one JSON object of the Reports API for each
+match:
+  format: json
+  exists: [id.applicationName, id.time, events, actor]
+order: 85
+class_uid: 6003
+sensor: true
+logsource: { product: google_workspace, service: google_workspace.admin }
+time: [id.time]
+alias:
+  eventName: [events.0.name]
+  eventService: [id.applicationName]
+map:
+  activity: [events.0.name]
+  user: [actor.email]
+  src_ip: [ipAddress]
+  message: [events.0.name]
+by:
+  - field: events.0.name
+    cases:
+      login_success: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      login_failure: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      logout: { class_uid: 3002, set: { activity: logoff } }
+      2sv_disable: { set: { activity: second_factor_removed } }

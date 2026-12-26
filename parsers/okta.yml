@@ -1,0 +1,31 @@
+id: okta
+description: The system log of Okta
+match:
+  format: json
+  exists: [eventType, published, actor, outcome.result]
+class_uid: 6003
+sensor: true
+logsource: { product: okta, service: okta }
+time: [published]
+alias:
+  eventtype: [eventType]
+  displaymessage: [displayMessage]
+  Country: [client.geographicalContext.country]
+map:
+  activity: [eventType]
+  user: [actor.alternateId, actor.displayName]
+  src_ip: [client.ipAddress]
+  message: [displayMessage]
+by:
+  - field: outcome.result
+    cases:
+      SUCCESS: { set: { outcome: success } }
+      ALLOW: { set: { outcome: success } }
+      FAILURE: { set: { outcome: failure } }
+      DENY: { set: { outcome: failure } }
+      "*": { set: { outcome: unknown } }
+  - field: eventType
+    cases:
+      user.session.start: { class_uid: 3002, set: { activity: logon } }
+      user.authentication.auth_via_mfa: { class_uid: 3002, set: { activity: second_factor } }
+      user.mfa.okta_verify.deny_push: { class_uid: 3002, set: { activity: second_factor, outcome: failure } }

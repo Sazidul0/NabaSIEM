@@ -1,0 +1,27 @@
+id: linux-pam
+description: Sign-ins that Linux checks itself (PAM), for programs without a parser of their own, such as su, login, cockpit and gdm
+match:
+  format: syslog
+  pattern: { message: '^(?:pam_\w+\([^)]*:(?:auth|session)\): |FAILED (?:SU|LOGIN) )' }
+order: 300
+class_uid: 3002
+logsource: { product: linux, service: auth }
+extract:
+  - field: message
+    pattern: '^pam_\w+\((?P<pam_service>[^:)]*):auth\): authentication failure;.*?\bruser=(?P<pam_by>\S*) rhost=(?P<pam_ip>\S*)(?: +user=(?P<pam_user>\S+))?'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '^pam_\w+\((?P<pam_service>[^:)]*):session\): session opened for user (?P<pam_user>[^\s(]+)(?:\(uid=\d+\))?(?: by (?P<pam_by>[^\s(]*))?'
+    set: { activity: session, outcome: success }
+  - field: message
+    pattern: '^FAILED SU \(to (?P<TargetUserName>[^)]*)\) (?P<pam_user>\S+) on'
+    set: { activity: elevate, outcome: failure }
+  - field: message
+    pattern: "^FAILED LOGIN \\(\\d+\\) on '[^']*'(?: from '(?P<pam_ip>[^']*)')? FOR '(?P<pam_user>[^']*)'"
+    set: { activity: logon, outcome: failure }
+map:
+  host: [host]
+  user: [pam_user]
+  src_ip: [pam_ip]
+  message: [message]
+  pid: [pid]

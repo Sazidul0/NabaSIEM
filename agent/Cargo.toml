@@ -1,0 +1,83 @@
+[package]
+name = "nabasiem-agent"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+description = "Collects logs on a machine and sends them to a NabaSIEM server"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata.deb]
+maintainer = "The NabaSIEM contributors"
+section = "admin"
+extended-description = "Collects logs, watches programs, connections and files, and carries out what a person approved."
+maintainer-scripts = "../packaging/agent/"
+assets = [
+  ["target/release/nabasiem-agent", "usr/bin/", "755"],
+  ["../agent.example.yml", "usr/share/doc/nabasiem-agent/", "644"],
+  ["../NOTICE", "usr/share/doc/nabasiem-agent/", "644"],
+]
+
+[package.metadata.generate-rpm]
+post_install_script = "packaging/agent/postinst"
+pre_uninstall_script = "packaging/agent/prerm"
+assets = [
+  { source = "target/release/nabasiem-agent", dest = "/usr/bin/", mode = "755" },
+  { source = "agent.example.yml", dest = "/usr/share/doc/nabasiem-agent/", mode = "644", doc = true },
+  { source = "NOTICE", dest = "/usr/share/doc/nabasiem-agent/", mode = "644", doc = true },
+]
+
+[lints]
+workspace = true
+
+[features]
+default = ["dfir"]
+# The forensic module: evidence, deep examination, files and memory. Without it, the
+# agent still watches, detects and carries out measures.
+dfir = ["dep:md-5", "dep:sha1"]
+# Looks for YARA rules during an examination. Makes the program 2.5 MB larger.
+yara = ["dfir", "dep:boreal"]
+
+[dependencies]
+anyhow = "1"
+boreal = { version = "1.4", default-features = false, optional = true }
+getrandom = { version = "0.3", features = ["std"] }
+glob = "0.3"
+hex = "0.4"
+md-5 = { version = "0.10", optional = true }
+memchr = "2"
+roxmltree = { version = "0.21", default-features = false, features = ["std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = { version = "0.10", optional = true }
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
+yaml_serde = "0.10"
+zstd = { version = "0.13", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+aya = "=0.14.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+signal-hook-registry = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_Registry", "Wdk_System_SystemServices", "Wdk_System_Threading", "Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_NetManagement",
+  "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Storage_FileSystem",
+  "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_EventLog", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_RemoteDesktop",
+  "Win32_System_Services", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time",
+] }
+
+# The allocator that comes with musl halves the speed of a static build.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+axum = "0.8"
+nabasiem = { path = "../server" }
+rusqlite = "0.41"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "net"] }

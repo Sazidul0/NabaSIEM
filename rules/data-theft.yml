@@ -1,0 +1,113 @@
+title: File Sent Out From The Command Line
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5001
+status: experimental
+author: NabaSIEM
+description: A command line tool uploads a file. Scripts for backups and tests do this, too.
+tags: [attack.exfiltration, attack.t1048]
+logsource: { category: process_creation }
+detection:
+  curl:
+    Image|endswith: [/curl, '\curl.exe']
+    CommandLine|re: '(?:^|\s)(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*T|--upload-file|(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*d|--data|--data-binary|--data-ascii|--json)[= ]?[\x22\x27]?@|--data-urlencode[= ][^\s=]*@|(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*F|--form)[= ]?\S*=[@<])'
+  wget:
+    Image|endswith: [/wget, '\wget.exe']
+    CommandLine|contains: [--post-file, --body-file]
+  windows:
+    CommandLine|contains: [.UploadFile, .UploadData, .UploadString, 'bitsadmin* /upload']
+  # Worked out by the server: every address in the command is one of the own network.
+  inside:
+    naba.leads: inside
+  condition: (curl or wget or windows) and not inside
+level: medium
+---
+title: File Sent To An Address Without A Name
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5002
+status: experimental
+author: NabaSIEM
+description: A file is uploaded to a bare number address outside. Ordinary services have a name.
+tags: [attack.exfiltration, attack.t1048, attack.t1041]
+logsource: { category: process_creation }
+detection:
+  curl:
+    Image|endswith: [/curl, '\curl.exe']
+    CommandLine|re: '(?:^|\s)(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*T|--upload-file|(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*d|--data|--data-binary|--data-ascii|--json)[= ]?[\x22\x27]?@|--data-urlencode[= ][^\s=]*@|(?:-[sSkLvifgGIjlnNpqRZ#0-46a]*F|--form)[= ]?\S*=[@<])'
+  wget:
+    Image|endswith: [/wget, '\wget.exe']
+    CommandLine|contains: [--post-file, --body-file]
+  copy:
+    Image|endswith: [/scp, /rsync, /sftp, '\scp.exe', '\sftp.exe', '\pscp.exe', '\psftp.exe', '\winscp.exe', '\winscp.com']
+  number:
+    naba.leads: address
+  condition: (curl or wget or copy) and number
+level: high
+---
+title: Passwords Or Keys Packed Into An Archive
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5003
+status: experimental
+author: NabaSIEM
+description: Whole backups name folders. Whoever names the files with passwords wants these.
+tags: [attack.collection, attack.credential-access, attack.t1560.001, attack.t1552.001]
+logsource: { category: process_creation }
+detection:
+  tool:
+    Image|endswith: [/tar, /bsdtar, /zip, /7z, /7za, /7zz, /7zr, /rar, /cpio, /gzip, /xz, /zstd, /openssl, /gpg, '\tar.exe', '\7z.exe', '\7za.exe', '\7zr.exe', '\rar.exe', '\winrar.exe', '\makecab.exe']
+  secret:
+    CommandLine|contains: [/etc/shadow, /.ssh, id_rsa, id_ed25519, .pgpass, .my.cnf, /.aws, /.kube, .git-credentials, .netrc, '\.ssh', '\.aws', ntds.dit, '\config\sam', .kdbx, id_ecdsa, /.gnupg, /.docker/config, /.config/gcloud, '\.kube', '\Login Data', logins.json, key4.db]
+  condition: tool and secret
+level: high
+---
+title: Archive Made With A Password On The Command Line
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5004
+status: experimental
+author: NabaSIEM
+description: Intruders pack what they take this way, so that nobody sees what it was.
+tags: [attack.collection, attack.t1560.001]
+logsource: { category: process_creation }
+detection:
+  rar:
+    Image|endswith: [/rar, '\rar.exe', '\winrar.exe']
+    CommandLine|contains: [' -hp', ' -p']
+  seven:
+    Image|endswith: [/7z, /7za, /7zz, /7zr, '\7z.exe', '\7za.exe', '\7zr.exe']
+    CommandLine|contains: ' -p'
+  making:
+    CommandLine|re: '\s[amu]\s'
+  zip:
+    Image|endswith: /zip
+    CommandLine|re: '\s(?:-[a-zA-Z0-9]*P|--password)'
+  condition: ((rar or seven) and making) or zip
+level: medium
+---
+title: Copy Tool For Cloud Storage Used
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5005
+status: experimental
+author: NabaSIEM
+description: Ransomware groups often take data out with these before they lock it. Where they are used on purpose, silence this rule.
+tags: [attack.exfiltration, attack.t1567.002]
+logsource: { category: process_creation }
+detection:
+  tool:
+    Image|endswith: [/rclone, '\rclone.exe', '\megasync.exe', '\megacmd.exe', /mega-put, /megaput, /mega-sync, '\filezilla.exe', '\winscp.exe', '\winscp.com', '\freefilesync.exe']
+    CommandLine|contains: [copy, sync, move, put, serve, mount, open, script]
+  # The usual trick: the same program under a harmless name.
+  renamed:
+    CommandLine|re: '(?i)\s(?:copy|copyto|sync|move|moveto)\s.*\s(?:--config|--transfers|--multi-thread-streams|--no-check-certificate|--max-age|--ignore-existing|--drive-\S+|--s3-\S+)'
+  condition: tool or renamed
+level: medium
+---
+title: Files Searched For Passwords
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f5006
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1552.001]
+logsource: { category: process_creation }
+detection:
+  tool:
+    Image|endswith: [/grep, /egrep, /fgrep, /rg, /ag, /ack, '\findstr.exe']
+  everywhere:
+    CommandLine|contains: [' -r', ' -R', --recursive, ' /s', /rg, 'rg ', 'ag ', 'ack ', ' -ir', ' -nr', ' -lr', ' -ri', ' -Hr', ' -Er']
+  word:
+    CommandLine|contains: [passw, secret, api_key, apikey, private_key, 'PRIVATE KEY', pwd=, credential, aws_access, cpassword]
+  condition: tool and everywhere and word
+falsepositives: [Developers look for these words, too]
+level: low

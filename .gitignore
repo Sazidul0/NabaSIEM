@@ -1,0 +1,41 @@
+# Build output
+/target
+*.rs.bk
+
+# Local settings and data
+/data
+/nabasiem.yml
+/agent.yml
+/agents.yml
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+/token
+/tokens
+
+# Evidence packages exported from the console
+/incident-*.zip
+
+# Research material and drafts, not part of the project
+/research_notes
+/reports
+/notes
+/drafts
+
+# Editors, tools and operating systems
+.claude/
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

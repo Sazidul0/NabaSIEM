@@ -1,0 +1,741 @@
+title: Amazon Root Account Used
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6001
+status: experimental
+author: NabaSIEM
+description: It can do everything and cannot be limited. Nobody should need it from day to day.
+tags: [attack.privilege-escalation, attack.t1078.004]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  root:
+    userIdentity.type: Root
+  service:
+    - userIdentity.invokedBy|exists: true
+    - eventType: AwsServiceEvent
+  condition: root and not service
+level: medium
+---
+title: Cloud Recording Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6002
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.008]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  off:
+    - eventSource: cloudtrail.amazonaws.com
+      eventName: [StopLogging, DeleteTrail]
+    - eventSource: guardduty.amazonaws.com
+      eventName: [DeleteDetector, DisassociateFromAdministratorAccount, DisassociateFromMasterAccount, StopMonitoringMembers]
+    - eventSource: guardduty.amazonaws.com
+      eventName: UpdateDetector
+      requestParameters.enable: false
+    - eventSource: config.amazonaws.com
+      eventName: [StopConfigurationRecorder, DeleteConfigurationRecorder]
+    - eventSource: ec2.amazonaws.com
+      eventName: DeleteFlowLogs
+  failed:
+    errorCode|exists: true
+  condition: off and not failed
+level: high
+---
+title: Full Rights Given In Amazon Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6003
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098.003]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  given:
+    eventName: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
+    requestParameters.policyArn|endswith: [':policy/AdministratorAccess', ':policy/IAMFullAccess']
+  failed:
+    errorCode|exists: true
+  condition: given and not failed
+level: medium
+---
+title: Key Or Password Made For Another Amazon User
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6004
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.001]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  made:
+    eventSource: iam.amazonaws.com
+    eventName: [CreateAccessKey, CreateLoginProfile, UpdateLoginProfile]
+    requestParameters.userName|exists: true
+  own:
+    requestParameters.userName|fieldref: userIdentity.userName
+  failed:
+    errorCode|exists: true
+  condition: made and not own and not failed
+level: low
+---
+title: Storage Opened To The World
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6005
+status: experimental
+author: NabaSIEM
+tags: [attack.exfiltration, attack.t1530]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  protection:
+    eventSource: [s3.amazonaws.com, s3control.amazonaws.com]
+    eventName: [DeletePublicAccessBlock, DeleteBucketPublicAccessBlock, DeleteAccountPublicAccessBlock]
+  list:
+    eventSource: s3.amazonaws.com
+    eventName: [PutBucketAcl, PutObjectAcl, CreateBucket]
+  everyone:
+    - requestParameters.x-amz-acl: [public-read, public-read-write]
+    - requestParameters.AccessControlPolicy.AccessControlList.Grant.Grantee.URI|endswith: /AllUsers
+  failed:
+    errorCode|exists: true
+  condition: (protection or (list and everyone)) and not failed
+level: medium
+---
+title: Copy Of A Cloud Disk Handed To Another Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6006
+status: experimental
+author: NabaSIEM
+tags: [attack.exfiltration, attack.t1537]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  disk:
+    eventName: ModifySnapshotAttribute
+    requestParameters.createVolumePermission.add|exists: true
+  image:
+    eventName: ModifyImageAttribute
+    requestParameters.launchPermission.add|exists: true
+  database:
+    eventName: [ModifyDBSnapshotAttribute, ModifyDBClusterSnapshotAttribute]
+    requestParameters.valuesToAdd|exists: true
+  failed:
+    errorCode|exists: true
+  condition: (disk or image or database) and not failed
+level: medium
+---
+title: Cloud Machine Opened To The Internet For Administration
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6007
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.007]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  opened:
+    eventName: AuthorizeSecurityGroupIngress
+  port:
+    requestParameters.ipPermissions.items.fromPort: [22, 23, 135, 445, 1433, 3306, 3389, 5432, 5900, 5985, 6379, 9200, 27017]
+  everyone:
+    - requestParameters.ipPermissions.items.ipRanges.items.cidrIp: 0.0.0.0/0
+    - requestParameters.ipPermissions.items.ipv6Ranges.items.cidrIpv6: '::/0'
+  failed:
+    errorCode|exists: true
+  condition: opened and port and everyone and not failed
+level: medium
+---
+title: Amazon Console Sign-In Without Second Factor
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6008
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1078.004]
+logsource: { product: aws, service: cloudtrail }
+detection:
+  login:
+    eventName: ConsoleLogin
+    userIdentity.type: IAMUser
+    responseElements.ConsoleLogin: Success
+    additionalEventData.MFAUsed: 'No'
+  condition: login
+level: low
+---
+title: Cloud Request Refused
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f60a1
+name: cloud_refused
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: aws, service: cloudtrail }
+detection:
+  refused:
+    errorCode: [AccessDenied, AccessDeniedException, UnauthorizedOperation, Client.UnauthorizedOperation]
+  condition: refused
+level: informational
+---
+title: Somebody Tries Out What An Amazon Account May Do
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6009
+status: experimental
+author: NabaSIEM
+description: A broken program asks for the same thing again and again. Whoever holds a stolen key asks for everything.
+tags: [attack.discovery, attack.t1580]
+correlation:
+  type: value_count
+  rules: [cloud_refused]
+  group-by: [naba.user]
+  timespan: 15m
+  condition: { field: eventName, gte: 10 }
+level: medium
+---
+title: Cloud Secret Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f60a2
+name: cloud_secret
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: aws, service: cloudtrail }
+detection:
+  read:
+    eventName: [GetSecretValue, BatchGetSecretValue]
+    eventSource: secretsmanager.amazonaws.com
+  condition: read
+level: informational
+---
+title: Many Cloud Secrets Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6010
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1555.006]
+correlation:
+  type: value_count
+  rules: [cloud_secret]
+  group-by: [naba.user]
+  timespan: 15m
+  condition: { field: requestParameters.secretId, gte: 15 }
+level: medium
+---
+title: Administrator Made In Microsoft Entra
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6101
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098.003]
+logsource: { product: azure, service: auditlogs }
+detection:
+  given:
+    Operation|startswith: ['Add member to role', 'Add eligible member to role', 'Add scoped member to role']
+  strong:
+    targetResources.modifiedProperties.newValue|contains: [Global Administrator, Company Administrator, Privileged Role Administrator, Privileged Authentication Administrator, Security Administrator, Hybrid Identity Administrator, Application Administrator, Exchange Administrator]
+  condition: given and strong
+level: high
+---
+title: New Secret For A Cloud Application
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6102
+status: experimental
+author: NabaSIEM
+description: With a secret of its own, an application signs in without any person and without a second factor.
+tags: [attack.persistence, attack.t1098.001]
+logsource: { product: azure, service: auditlogs }
+detection:
+  new:
+    - Operation: Add service principal credentials
+    - Operation|contains: Certificates and secrets management
+  condition: new
+level: medium
+---
+title: Application May Read Or Change Everything
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6103
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.003, attack.t1528]
+logsource: { product: azure, service: auditlogs }
+detection:
+  given:
+    Operation: [Add app role assignment to service principal, Add delegated permission grant, Consent to application]
+  strong:
+    targetResources.modifiedProperties.newValue|contains: [RoleManagement.ReadWrite.Directory, AppRoleAssignment.ReadWrite.All, Application.ReadWrite.All, Directory.ReadWrite.All, full_access_as_app, Mail.ReadWrite, Mail.Read, Files.ReadWrite.All, Files.Read.All, Sites.FullControl.All]
+  condition: given and strong
+level: high
+---
+title: Sign-In Rules Changed In Microsoft Entra
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6104
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1556.009]
+logsource: { product: azure, service: auditlogs }
+detection:
+  changed:
+    Operation: [Update conditional access policy, Delete conditional access policy, Disable Desktop Sso, Set federation settings on domain, Set domain authentication]
+  condition: changed
+level: medium
+---
+title: Second Factor Removed From An Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6105
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1556.006]
+logsource: { product: azure, service: auditlogs }
+detection:
+  removed:
+    Operation: [Disable Strong Authentication, Admin deleted security info, User deleted security info]
+  condition: removed
+level: medium
+---
+title: Microsoft Rates A Successful Sign-In As Dangerous
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6106
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1078.004]
+logsource: { product: azure, service: signinlogs }
+detection:
+  login:
+    naba.outcome: success
+  risk:
+    - riskLevelDuringSignIn: high
+    - riskLevelAggregated: high
+  settled:
+    riskState: [remediated, dismissed, confirmedSafe]
+  condition: login and risk and not settled
+level: high
+---
+title: Second Factor Refused
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f61a1
+name: factor_refused
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  refused:
+    naba.activity: second_factor
+    naba.outcome: failure
+  condition: refused
+level: informational
+---
+title: Repeated Requests For A Second Factor
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6107
+status: experimental
+author: NabaSIEM
+description: Whoever asks for it knows the password already, and hopes that somebody presses yes in the end.
+tags: [attack.credential-access, attack.t1621]
+correlation:
+  type: event_count
+  rules: [factor_refused]
+  group-by: [naba.user]
+  timespan: 10m
+  condition: { gte: 5 }
+level: medium
+---
+title: Requests For A Second Factor Seen
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f61a2
+name: factor_bombing
+status: experimental
+author: NabaSIEM
+description: Building block. Alerts come back as events, with the rule ID in naba.alert.
+logsource: { product: nabasiem, service: alert }
+detection:
+  seen:
+    naba.alert: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6107
+  condition: seen
+level: informational
+---
+title: Cloud Sign-In
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f61a3
+name: cloud_login
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  login:
+    naba.activity: logon
+    naba.outcome: success
+    naba.service: [signinlogs, okta]
+  condition: login
+level: informational
+---
+title: Second Factor Given After Repeated Requests
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6108
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.initial-access, attack.t1621, attack.t1078.004]
+correlation:
+  type: temporal_ordered
+  rules: [factor_bombing, cloud_login]
+  group-by: [naba.user]
+  timespan: 30m
+level: high
+---
+title: Cloud Sign-In With Country
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f61a4
+name: cloud_login_country
+status: experimental
+author: NabaSIEM
+description: Building block.
+detection:
+  login:
+    naba.activity: logon
+    naba.outcome: success
+    naba.service: [signinlogs, okta]
+  place:
+    Country|re: '.'
+  condition: login and place
+level: informational
+---
+title: One Account Signs In From Two Countries
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6109
+status: experimental
+author: NabaSIEM
+description: A phone and a VPN can look the same.
+tags: [attack.initial-access, attack.t1078.004]
+correlation:
+  type: value_count
+  rules: [cloud_login_country]
+  group-by: [naba.user]
+  timespan: 1h
+  condition: { field: Country, gte: 2 }
+level: medium
+---
+title: Mail Sent On To Somebody Else
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6110
+status: experimental
+author: NabaSIEM
+description: The usual step after a mailbox was taken over, to see payments and to answer in time.
+tags: [attack.collection, attack.t1114.003]
+logsource: { product: m365, service: audit }
+detection:
+  rule:
+    Operation: [New-InboxRule, Set-InboxRule, New-TransportRule, Set-TransportRule]
+    Parameters.Name: [ForwardTo, RedirectTo, ForwardAsAttachmentTo, BlindCopyTo, RedirectMessageTo]
+  box:
+    Operation: Set-Mailbox
+    Parameters.Name: ForwardingSmtpAddress
+  condition: rule or box
+level: high
+---
+title: Mail Rule That Hides Messages
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6111
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1564.008]
+logsource: { product: m365, service: audit }
+detection:
+  rule:
+    Operation: [New-InboxRule, Set-InboxRule]
+  delete:
+    Parameters.Name: DeleteMessage
+  hide:
+    Parameters.Name: MoveToFolder
+    Parameters.Value|contains: [RSS, Archive, Conversation History, Junk, Deleted Items]
+  read:
+    Parameters.Name: MarkAsRead
+  condition: rule and (delete or (hide and read))
+level: medium
+---
+title: Microsoft 365 Recording Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6112
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.008]
+logsource: { product: m365, service: audit }
+detection:
+  everything:
+    Operation: Set-AdminAuditLogConfig
+    Parameters.Name: UnifiedAuditLogIngestionEnabled
+    Parameters.Value: 'False'
+  person:
+    Operation: Set-MailboxAuditBypassAssociation
+    Parameters.Name: AuditBypassEnabled
+    Parameters.Value: 'True'
+  box:
+    Operation: Set-Mailbox
+    Parameters.Name: AuditEnabled
+    Parameters.Value: 'False'
+  condition: everything or person or box
+level: high
+---
+title: Cloud File Downloaded
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f61a5
+name: cloud_file
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: m365, service: audit }
+detection:
+  file:
+    Operation: FileDownloaded
+  condition: file
+level: informational
+---
+title: Many Cloud Files Downloaded
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6113
+status: experimental
+author: NabaSIEM
+tags: [attack.collection, attack.exfiltration, attack.t1530]
+correlation:
+  type: value_count
+  rules: [cloud_file]
+  group-by: [naba.user]
+  timespan: 15m
+  condition: { field: ObjectId, gte: 200 }
+level: medium
+---
+title: Administrator Made In Okta
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6201
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.003]
+logsource: { product: okta, service: okta }
+detection:
+  given:
+    eventType: [user.account.privilege.grant, group.privilege.grant]
+    outcome.result: SUCCESS
+  condition: given
+level: medium
+---
+title: Person Reports A Sign-In That Was Not Theirs
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6202
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1078.004]
+logsource: { product: okta, service: okta }
+detection:
+  said:
+    eventType: user.account.report_suspicious_activity_by_enduser
+  condition: said
+level: high
+---
+title: Second Factor Reset In Okta
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6203
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1556.006]
+logsource: { product: okta, service: okta }
+detection:
+  reset:
+    eventType: [user.mfa.factor.reset_all, user.mfa.factor.deactivate]
+    outcome.result: SUCCESS
+  condition: reset
+level: low
+---
+title: Protection Changed In Okta
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6204
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562]
+logsource: { product: okta, service: okta }
+detection:
+  changed:
+    eventType: [policy.lifecycle.deactivate, policy.lifecycle.delete, policy.rule.deactivate, policy.rule.delete, zone.deactivate, zone.delete, system.log_stream.lifecycle.deactivate, system.log_stream.lifecycle.delete]
+    outcome.result: SUCCESS
+  condition: changed
+level: medium
+---
+title: Another Sign-In Service Trusted By Okta
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6205
+status: experimental
+author: NabaSIEM
+description: Whoever runs that service can sign in as anybody.
+tags: [attack.persistence, attack.t1484.002]
+logsource: { product: okta, service: okta }
+detection:
+  new:
+    eventType: [system.idp.lifecycle.create, system.idp.lifecycle.activate]
+    outcome.result: SUCCESS
+  condition: new
+level: high
+---
+title: Protection Switched Off In GitHub
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6301
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562]
+logsource: { product: github, service: audit }
+detection:
+  off:
+    action: [org.disable_two_factor_requirement, business.disable_two_factor_requirement, org.disable_saml, org.disable_oauth_app_restrictions, audit_log_streaming.destroy, protected_branch.destroy, protected_branch.policy_override, repository_ruleset.destroy, repository_secret_scanning.disable, repository_secret_scanning_push_protection.disable, org.secret_scanning_push_protection_disable, repository_vulnerability_alerts.disable]
+  condition: off
+level: medium
+---
+title: Private Code Made Public
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6302
+status: experimental
+author: NabaSIEM
+tags: [attack.exfiltration, attack.t1567.001]
+logsource: { product: github, service: audit }
+detection:
+  public:
+    action: repo.access
+    visibility: public
+  condition: public
+level: medium
+---
+title: New Owner Of A GitHub Organization
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6303
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.003]
+logsource: { product: github, service: audit }
+detection:
+  owner:
+    action: [org.update_member, org.add_member]
+    permission: admin
+  condition: owner
+level: medium
+---
+title: Code Copied
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f63a1
+name: code_copied
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: github, service: audit }
+detection:
+  copy:
+    action: [git.clone, repo.download_zip]
+  condition: copy
+level: informational
+---
+title: Many Repositories Copied
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6304
+status: experimental
+author: NabaSIEM
+tags: [attack.collection, attack.t1213.003]
+correlation:
+  type: value_count
+  rules: [code_copied]
+  group-by: [naba.user]
+  timespan: 30m
+  condition: { field: repo, gte: 25 }
+level: medium
+---
+title: Full Rights Given In Google Cloud
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6401
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.003]
+logsource: { product: gcp, service: gcp.audit }
+detection:
+  given:
+    protoPayload.methodName|endswith: SetIamPolicy
+    protoPayload.serviceData.policyDelta.bindingDeltas.action: ADD
+    protoPayload.serviceData.policyDelta.bindingDeltas.role: [roles/owner, roles/iam.securityAdmin, roles/resourcemanager.organizationAdmin, roles/iam.serviceAccountTokenCreator]
+  condition: given
+level: medium
+---
+title: Google Cloud Opened To The World
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6402
+status: experimental
+author: NabaSIEM
+tags: [attack.exfiltration, attack.t1530]
+logsource: { product: gcp, service: gcp.audit }
+detection:
+  given:
+    protoPayload.serviceData.policyDelta.bindingDeltas.action: ADD
+    protoPayload.serviceData.policyDelta.bindingDeltas.member: [allUsers, allAuthenticatedUsers]
+  condition: given
+level: medium
+---
+title: Google Cloud Recording Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6403
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.008]
+logsource: { product: gcp, service: gcp.audit }
+detection:
+  off:
+    protoPayload.methodName|endswith: [ConfigServiceV2.DeleteSink, ConfigServiceV2.DeleteBucket, ConfigServiceV2.CreateExclusion]
+  failed:
+    naba.outcome: failure
+  condition: off and not failed
+level: high
+---
+title: Key Made For A Google Service Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6404
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.001]
+logsource: { product: gcp, service: gcp.audit }
+detection:
+  key:
+    protoPayload.methodName|endswith: CreateServiceAccountKey
+  failed:
+    naba.outcome: failure
+  condition: key and not failed
+level: low
+---
+title: Kubernetes Answers Without Sign-In
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6501
+status: experimental
+author: NabaSIEM
+tags: [attack.initial-access, attack.t1190]
+logsource: { product: kubernetes, service: audit }
+detection:
+  nobody:
+    user.username: system:anonymous
+    responseStatus.code: [200, 201]
+  harmless:
+    requestURI|startswith: [/healthz, /livez, /readyz, /version, /api/v1/namespaces/kube-public/configmaps/cluster-info, /.well-known, /openid]
+  condition: nobody and not harmless
+level: high
+---
+title: Shell Opened In A Container
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6502
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.t1609]
+logsource: { product: kubernetes, service: audit }
+detection:
+  shell:
+    objectRef.resource: pods
+    objectRef.subresource: [exec, attach]
+    verb: [create, get]
+  refused:
+    responseStatus.code: [401, 403]
+  condition: shell and not refused
+falsepositives: [Administrators do this to look for errors]
+level: low
+---
+title: Full Rights Given In Kubernetes
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6503
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098.006]
+logsource: { product: kubernetes, service: audit }
+detection:
+  given:
+    objectRef.resource: [clusterrolebindings, rolebindings]
+    verb: [create, update, patch]
+    requestObject.roleRef.name: cluster-admin
+  refused:
+    responseStatus.code: [401, 403, 409, 422]
+  condition: given and not refused
+level: medium
+---
+title: Container With The Rights Of Its Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6504
+status: experimental
+author: NabaSIEM
+tags: [attack.privilege-escalation, attack.t1611]
+logsource: { product: kubernetes, service: audit }
+detection:
+  new:
+    objectRef.resource: [pods, deployments, daemonsets, statefulsets, jobs, cronjobs, replicasets]
+    verb: [create, update, patch]
+  power:
+    - requestObject.spec.containers.securityContext.privileged: true
+    - requestObject.spec.template.spec.containers.securityContext.privileged: true
+    - requestObject.spec.hostPID: true
+    - requestObject.spec.template.spec.hostPID: true
+    - requestObject.spec.volumes.hostPath.path: /
+    - requestObject.spec.template.spec.volumes.hostPath.path: /
+  system:
+    - objectRef.namespace: kube-system
+    - user.username|startswith: 'system:'
+  refused:
+    responseStatus.code: [401, 403, 409, 422]
+  condition: new and power and not system and not refused
+level: medium
+---
+title: All Secrets Of A Cluster Listed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f6505
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1552.007]
+logsource: { product: kubernetes, service: audit }
+detection:
+  list:
+    objectRef.resource: secrets
+    verb: list
+  single:
+    objectRef.namespace|exists: true
+  system:
+    user.username|startswith: ['system:kube-', 'system:apiserver', 'system:serviceaccount:kube-system:']
+  refused:
+    responseStatus.code: [401, 403]
+  condition: list and not single and not system and not refused
+level: medium

@@ -1,0 +1,512 @@
+# What intruders do on Linux, seen in the programs that start. Needs an agent with 'programs' on.
+# Measured with the public attack collection Atomic Red Team, see docs/ARCHITECTURE.md.
+title: Program That Fetches Something
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9001
+name: fetches
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    Image|endswith: [/curl, /wget, /fetch, /aria2c]
+  condition: selection
+level: informational
+---
+title: Program That Decodes Something
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9002
+name: decodes
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: linux, category: process_creation }
+detection:
+  base64:
+    Image|endswith: [/base64, /base32, /b64decode]
+    CommandLine|re: '\s-(?:\w*d\w*|D|-decode)(?:\s|$)'
+  other:
+    CommandLine|re: '(?:^|/)(?:openssl\s+(?:enc\s.*-d\b|base64\s.*-d\b)|xxd\s.*-\w*r|uudecode\b|gpg\s.*(?:-d\b|--decrypt))'
+  condition: base64 or other
+level: informational
+---
+title: Shell That Waits For Commands
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9003
+name: bare_shell
+status: experimental
+author: NabaSIEM
+description: Building block. A shell or language without a script reads what another program hands to it.
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '^(?:\S*/)?(?:(?:sudo|doas|env|nohup)\s+(?:-\S+\s+)*(?:\S*/)?)?(?:(?:ba|da|z|k|a)?sh(?:\s+-(?:[ex]+|s\b.*)?)?|(?:python[\d.]*|perl|ruby|php|node)(?:\s+-)?)$'
+  condition: selection
+level: informational
+---
+title: Download Handed Straight To A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9004
+status: experimental
+author: NabaSIEM
+description: Both programs have the same parent and start together, as in 'curl ... | bash'. Whatever the other side sends is run.
+tags: [attack.execution, attack.command-and-control, attack.t1059.004, attack.t1105]
+correlation:
+  type: temporal
+  rules: [fetches, bare_shell]
+  group-by: [naba.host, naba.ppid]
+  timespan: 2s
+falsepositives: [Installers of software that is offered this way]
+level: high
+---
+title: Decoded Text Handed Straight To A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9005
+status: experimental
+author: NabaSIEM
+description: As in 'echo ... | base64 -d | bash'. Encoding hides from people and logs what is run.
+tags: [attack.execution, attack.defense-evasion, attack.t1059.004, attack.t1140]
+correlation:
+  type: temporal
+  rules: [decodes, bare_shell]
+  group-by: [naba.host, naba.ppid]
+  timespan: 2s
+level: high
+---
+title: Stored Passwords Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9006
+status: experimental
+author: NabaSIEM
+description: The file holds the passwords of all accounts in a form that can be guessed elsewhere.
+tags: [attack.credential-access, attack.t1003.008]
+logsource: { product: linux, category: process_creation }
+detection:
+  file:
+    CommandLine|re: '/etc/(?:g?shadow|master\.passwd|security/passwd)-?(?:[\s\x22'']|$)'
+  reader:
+    Image|endswith: [/cat, /tac, /nl, /less, /more, /head, /tail, /grep, /egrep, /zgrep, /awk, /gawk, /mawk, /sed, /cut, /strings, /xxd, /od, /hexdump, /base64, /cp, /mv, /dd, /rsync, /scp, /tar, /zip, /gpg, /openssl, /curl, /ed, /vi, /vim, /vim.basic, /vim.tiny, /nano, /view, /sort, /diff, /tee, /python3, /perl]
+  condition: file and reader
+falsepositives: [Checks of settings and copies made by administrators]
+level: medium
+---
+title: Passwords And Keys Searched Everywhere
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9007
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1552.001, attack.t1552.004]
+logsource: { product: linux, category: process_creation }
+detection:
+  tool:
+    Image|endswith: [/find, /fd, /fdfind, /busybox]
+  where:
+    CommandLine|re: '(?:^|/)(?:find|fd|fdfind)\s+(?:-[HLP]\s+)*(?:/+(?:\s|\.)|~|/(?:home|root|Users|etc|opt|srv|var|data)(?:[\s/]|$))'
+  what:
+    CommandLine|re: '(?i)-(?:i?name|i?path|i?regex|i?wholename)\s.*(?:id_(?:rsa|dsa|ecdsa|ed25519)\b|\.(?:pem|key|p12|pfx|kdbx?|ovpn|jks|keytab|tfvars|tfstate)\b|\.(?:netrc|pgpass|my\.cnf|mongorc\.js|git-credentials|vault-token|npmrc|pypirc|htpasswd|env|boto|s3cfg|gnupg|aws|azure|kube|docker|oci)\b|credentials|msal_token_cache|gcloud|passw(?:or)?d|secret|token|shadow|wireguard|\.travis\.yml|\.gitlab-ci\.yml|\.drone\.yml|Jenkinsfile|my\.cnf|redis\.conf|wp-config)'
+  usual:
+    CommandLine|re: '^\S*find\s+/(?:etc/ssl|etc/pki|etc/letsencrypt|usr/share)\S*\s'
+  condition: tool and where and what and not usual
+falsepositives: [Programs that look for their own settings, and searches by administrators]
+level: medium
+---
+title: Secret File Of A Person Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9008
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1552.001, attack.t1552.004]
+logsource: { product: linux, category: process_creation }
+detection:
+  reader:
+    Image|endswith: [/cat, /tac, /nl, /less, /more, /head, /tail, /grep, /egrep, /zgrep, /awk, /gawk, /mawk, /sed, /cut, /strings, /xxd, /od, /hexdump, /base64, /cp, /mv, /dd, /rsync, /scp, /curl, /ed, /vi, /vim, /vim.basic, /vim.tiny, /nano, /view, /sort, /diff, /tee, /python3, /perl]
+  what:
+    CommandLine|re: '(?:\.ssh/id_\w+(?:\s|$)|\.aws/credentials|\.azure/|gcloud/(?:credentials|access_tokens|application_default)|\.kube/config|\.docker/config\.json|\.git-credentials|\.netrc|\.pgpass|\.vault-token|\.gnupg/|\.npmrc|\.pypirc|/serviceaccount/token|/proc/\d+/environ|logins\.json|key4\.db)'
+  condition: reader and what
+falsepositives: [People who look at their own files]
+level: low
+---
+title: Shell History Read
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9009
+status: experimental
+author: NabaSIEM
+description: People type passwords by mistake, and intruders know that.
+tags: [attack.credential-access, attack.t1552.003]
+logsource: { product: linux, category: process_creation }
+detection:
+  reader:
+    Image|endswith: [/cat, /tac, /nl, /less, /more, /head, /tail, /grep, /egrep, /zgrep, /awk, /gawk, /mawk, /sed, /cut, /strings, /xxd, /od, /hexdump, /base64, /cp, /mv, /dd, /rsync, /scp, /tar, /zip, /gpg, /openssl, /curl, /ed, /vi, /vim, /vim.basic, /vim.tiny, /nano, /view, /sort, /diff, /tee, /python3, /perl]
+  what:
+    CommandLine|re: '(?:\.\w*_history|\.history|\.viminfo|\.lesshst)\b'
+  condition: reader and what
+falsepositives: [People who look for something they typed]
+level: low
+---
+title: Programs With The Rights Of Their Owner Searched
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9010
+status: experimental
+author: NabaSIEM
+description: The usual first step to become root.
+tags: [attack.discovery, attack.privilege-escalation, attack.t1548.001, attack.t1083]
+logsource: { product: linux, category: process_creation }
+detection:
+  rights:
+    CommandLine|re: '(?:^|/)find\s.*-perm\s+[-/+]?(?:[ugo]*[+=]\w*s|0?[2-7][0-7]{3}\b)'
+  capability:
+    CommandLine|re: '(?:^|/)getcap\s+(?:-\w+\s+)*-\w*r'
+  condition: rights or capability
+falsepositives: [Checks of settings, such as Lynis]
+level: medium
+---
+title: Program Given Rights Of Root
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9011
+status: experimental
+author: NabaSIEM
+description: Whoever starts this program can do what root can, without a password.
+tags: [attack.privilege-escalation, attack.persistence, attack.t1548]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)setcap\s.*(?i:cap_(?:setuid|setgid|setfcap|sys_admin|sys_ptrace|sys_module|sys_rawio|dac_override|dac_read_search|chown|fowner)|\ball\b)'
+  usual:
+    naba.installed: true
+    ParentImage|endswith: [/dpkg, /rpm, /dnf, /yum, /apt, /apt-get, /pacman, /apk]
+  condition: selection and not usual
+level: high
+---
+title: Program Hidden From The List Of Programs
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9012
+status: experimental
+author: NabaSIEM
+description: Something is laid over the place where the system tells of a program.
+tags: [attack.defense-evasion, attack.t1564, attack.t1036]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)mount\s.*\s/proc/(?:\d+|self|\$)\S*\s*$'
+  condition: selection
+level: high
+---
+title: Program In A Folder With A Misleading Name
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9013
+status: experimental
+author: NabaSIEM
+description: Names such as three dots or a single space are easily overlooked in a list.
+tags: [attack.defense-evasion, attack.t1036.005, attack.t1564.001]
+logsource: { product: linux, category: process_creation }
+detection:
+  dots:
+    Image|re: '/(?:\.{3,}|\.*\s+|\.\.?\s[^/]*)/'
+  hidden:
+    Image|re: '^/(?:tmp|var/tmp|dev/shm|run/shm)/(?:[^/]+/)*\.[^/]+'
+  usual:
+    Image|re: '^/tmp/\.(?:mount_|X11|org\.chromium|com\.google)'
+  condition: (dots or hidden) and not usual
+level: high
+---
+title: Program Started From A Public Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9014
+status: experimental
+author: NabaSIEM
+description: Anyone on the machine can put a program there.
+tags: [attack.execution, attack.t1059, attack.t1036.005]
+logsource: { product: linux, category: process_creation }
+detection:
+  place:
+    Image|startswith: [/tmp/, /var/tmp/, /dev/shm/, /run/shm/]
+  usual:
+    Image|re: '^/(?:var/)?tmp/(?:go-build|\.mount_|pip-|cargo|rustc|tmp\.\w+/|apt-|dpkg|dracut|mkinitramfs|snap|npm-|node-|pyright|_MEI|bazel|cc\w+|conftest|cmake)'
+  build:
+    ParentImage|endswith: [/make, /gmake, /ninja, /cmake, /cargo, /go, /configure]
+  condition: place and not usual and not build
+falsepositives: [Installers and people who try something out]
+level: low
+---
+title: Code Hidden Inside A Command
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9015
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.defense-evasion, attack.t1059.006, attack.t1027]
+logsource: { product: linux, category: process_creation }
+detection:
+  language:
+    CommandLine|re: '(?:^|/)(?:python[\d.]*|perl|ruby|php[\d.]*|node|lua[\d.]*)\s+(?:-\S+\s+)*-\w*[cer]\w*\s'
+  hidden:
+    CommandLine|re: '(?i)(?:b64decode|decode_base64|base64_decode|frombase64|unhexlify|fromhex|zlib\.decompress|gzinflate|marshal\.loads|codecs\.decode|\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x)'
+  condition: language and hidden
+falsepositives: [Scripts of administrators that decode something]
+level: medium
+---
+title: Shell Opened Through Another Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9016
+status: experimental
+author: NabaSIEM
+description: Gives a shell where only one harmless program is allowed, or a better one to somebody who came in over the network.
+tags: [attack.execution, attack.privilege-escalation, attack.t1059.004, attack.t1548]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?i)(?:pty\.spawn|(?:system|popen|execl?p?|spawn)\s*\(?\s*[\x22'']+(?:/usr)?(?:/bin/)?(?:ba|da|z|k)?sh\b|-exec\s+(?:/usr)?/bin/(?:ba|da|z|k)?sh\s*(?:-p\s*)?(?:\\?;|$)|:!\s*(?:/usr)?(?:/bin/)?(?:ba|da|z|k)?sh\b|checkpoint-action=exec|--to-command=\S*sh\b)'
+  condition: selection
+level: medium
+---
+title: Command Run As A Service That Leaves No File
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9017
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.persistence, attack.t1569.002, attack.t1053.006]
+logsource: { product: linux, category: process_creation }
+detection:
+  tool:
+    Image|endswith: /systemd-run
+  what:
+    CommandLine|re: '(?:/bin/|\s)(?:(?:ba|da|z|k)?sh\s+-\w*c|python[\d.]*\s|perl\s|curl\s|wget\s|nc\s|ncat\s|socat\s)|--on-(?:calendar|active|boot|startup|unit\w*)|\s/(?:tmp|var/tmp|dev/shm|home)/'
+  condition: tool and what
+falsepositives: [Administrators and management tools]
+level: medium
+---
+title: Service Taken From A Public Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9018
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1543.002]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)systemctl\s(?:.*\s)?(?:link|enable|start|reenable)\s(?:.*\s)?/(?:tmp|var/tmp|dev/shm|run/shm)/'
+  condition: selection
+level: high
+---
+title: Protection Of Memory Or Kernel Weakened
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9019
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.001]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)sysctl\s.*kernel\.(?:randomize_va_space|yama\.ptrace_scope|kptr_restrict|dmesg_restrict|unprivileged_bpf_disabled|modules_disabled|kexec_load_disabled)\s*=\s*0'
+  condition: selection
+falsepositives: [Developers who look for errors]
+level: medium
+---
+title: Settings Of The Logs Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9020
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.001, attack.t1562.012]
+logsource: { product: linux, category: file_event }
+detection:
+  target:
+    TargetFilename|startswith: [/etc/systemd/journald.conf, /etc/rsyslog, /etc/syslog-ng/, /etc/syslog.conf, /etc/audit/auditd.conf, /etc/audit/rules.d/, /etc/audisp/, /etc/audit/plugins.d/]
+    ProcessId|exists: true
+  usual:
+    Image|endswith: [/dpkg, /rpm, /apt, /apt-get, /dnf, /yum, /zypper, /apk, /pacman]
+    naba.installed: true
+  condition: target and not usual
+falsepositives: [Administrators and management tools]
+level: medium
+---
+title: Disk Or Log Overwritten
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9021
+status: experimental
+author: NabaSIEM
+tags: [attack.impact, attack.t1485, attack.t1561]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)(?:dd\s.*of=/(?:dev/(?:sd|hd|vd|xvd|nvme|mmcblk|mapper/)|var/log/|boot/|etc/)|wipefs\s.*(?:-a|--all)|shred\s.*/dev/(?:sd|hd|vd|xvd|nvme)|blkdiscard\s)'
+  condition: selection
+falsepositives: [Administrators who set up a disk]
+level: high
+---
+title: File Destroyed For Good
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9022
+status: experimental
+author: NabaSIEM
+description: What was in it cannot be brought back, also not by forensics.
+tags: [attack.defense-evasion, attack.t1070.004]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)(?:shred|srm|wipe|sfill)\s.*\S'
+  condition: selection
+level: low
+---
+title: Time Of A File Faked
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9023
+status: experimental
+author: NabaSIEM
+description: Hides when a file came to the machine.
+tags: [attack.defense-evasion, attack.t1070.006]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    Image|endswith: /touch
+    CommandLine|re: '\s-(?:[acfhm]*[rtd]|-reference|-date|-time)[\s=\x22'']'
+  build:
+    ParentImage|endswith: [/make, /ninja, /dpkg-buildpackage, /rpmbuild, /dh]
+  condition: selection and not build
+falsepositives: [Build scripts]
+level: low
+---
+title: System Clock Changed By Hand
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9024
+status: experimental
+author: NabaSIEM
+description: All records after that carry a wrong time.
+tags: [attack.defense-evasion, attack.t1070.006]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)(?:date\s+(?:-\S+\s+)*(?:-s\b|--set\b|\d{8,12}(?:\.\d\d)?\s*$)|timedatectl\s+set-time|hwclock\s.*--set)'
+  condition: selection
+level: low
+---
+title: Network Listened To
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9025
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.discovery, attack.t1040]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    Image|endswith: [/tcpdump, /tshark, /dumpcap, /ngrep, /tcpflow, /dsniff, /ettercap, /bettercap, /arpspoof, /mitmproxy, /mitmdump, /responder]
+  condition: selection
+falsepositives: [Administrators who look for a fault]
+level: low
+---
+title: Network Scanned
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9026
+status: experimental
+author: NabaSIEM
+tags: [attack.discovery, attack.t1046, attack.t1018]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    Image|endswith: [/nmap, /masscan, /zmap, /rustscan, /naabu, /fping, /arp-scan, /netdiscover, /nbtscan, /unicornscan]
+  condition: selection
+falsepositives: [Administrators and inventory tools]
+level: medium
+---
+title: File Encrypted With A Password On The Command Line
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9027
+status: experimental
+author: NabaSIEM
+description: Seen before data leaves and in extortion.
+tags: [attack.impact, attack.exfiltration, attack.t1486, attack.t1560.001]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '(?:^|/)(?:openssl\s+(?:enc|[a-z0-9-]*(?:aes|des|chacha)[a-z0-9-]*)\s.*-(?:k|K|pass)\b|gpg2?\s.*--passphrase|cc(?:en)?crypt\s.*-(?:K|k|E)\b|age\s.*-p\b)'
+  decrypt:
+    CommandLine|re: '\s(?:-d|--decrypt)(?:\s|$)'
+  condition: selection and not decrypt
+falsepositives: [Scripts that make encrypted backups]
+level: medium
+---
+title: Program Asks About The Machine
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9028
+name: asks
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    Image|endswith: [/whoami, /id, /groups, /who, /w, /last, /lastlog, /users, /hostname, /hostnamectl, /uname, /lsb_release, /arch, /lscpu, /lsblk, /dmidecode, /lsmod, /lspci, /ps, /pstree, /top, /netstat, /ss, /lsof, /ifconfig, /ip, /arp, /route, /getent, /findmnt, /mount, /df, /env, /printenv, /locale, /uptime, /crontab, /iptables, /smbstatus, /showmount]
+  files:
+    CommandLine|re: '^\S*(?:cat|head|less|more|grep)\s.*/(?:etc/(?:passwd|group|issue|os-release|\w+-release|hosts|fstab|crontab|resolv\.conf|sudoers|login\.defs|ssh/sshd_config)|proc/(?:version|cpuinfo|mounts))'
+  condition: selection or files
+level: informational
+---
+title: Many Questions About The Machine At Once
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9029
+status: experimental
+author: NabaSIEM
+description: Whoever comes to an unknown machine looks around first. People who know it seldom ask so much in a minute.
+tags: [attack.discovery, attack.t1082, attack.t1033, attack.t1057, attack.t1049]
+correlation:
+  type: value_count
+  rules: [asks]
+  group-by: [naba.host, naba.user]
+  timespan: 1m
+  condition: { field: naba.process, gte: 8 }
+falsepositives: [Scripts that collect facts, and administrators who look for a fault]
+level: low
+---
+title: Service Account Looks Around
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9030
+status: experimental
+author: NabaSIEM
+description: Accounts of services do their work and do not ask who they are. Often the first thing after a break-in through a web page.
+tags: [attack.discovery, attack.t1033, attack.t1082, attack.t1059.004]
+logsource: { product: linux, category: process_creation }
+detection:
+  who:
+    User: [www-data, apache, nginx, httpd, http, nobody, tomcat, tomcat9, tomcat10, jetty, wildfly, mysql, mariadb, postgres, redis, mongodb, elasticsearch, memcache, rabbitmq, git, gitlab-www, jenkins, bind, named, postfix, dovecot, php-fpm]
+  what:
+    Image|endswith: [/whoami, /id, /who, /w, /last, /users, /ifconfig, /netstat, /lsof, /sudo, /su, /crontab, /lsb_release, /pstree, /nmap, /nc, /ncat, /socat]
+  condition: who and what
+falsepositives: [Health checks and scripts of the service]
+level: medium
+---
+title: New Certificate Authority Trusted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9031
+status: experimental
+author: NabaSIEM
+description: Whoever holds its key can pretend to be any server.
+tags: [attack.defense-evasion, attack.t1553.004]
+logsource: { product: linux, category: file_event }
+detection:
+  target:
+    TargetFilename|startswith: [/usr/local/share/ca-certificates/, /etc/pki/ca-trust/source/anchors/, /etc/ca-certificates/trust-source/anchors/]
+  usual:
+    Image|endswith: [/dpkg, /rpm, /apt, /apt-get, /dnf, /yum, /zypper, /apk, /pacman]
+    naba.installed: true
+  condition: target and not usual
+falsepositives: [A company that sets up an authority of its own]
+level: medium
+---
+title: Python Told To Run Something At Each Start
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9032
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1546.018]
+logsource: { product: linux, category: file_event }
+detection:
+  custom:
+    TargetFilename|endswith: [/usercustomize.py, /sitecustomize.py]
+  start:
+    TargetFilename|endswith: .pth
+  usual:
+    Image|endswith: [/dpkg, /rpm, /apt, /apt-get, /dnf, /yum, /zypper, /apk, /pacman, /pip, /pip3, /uv]
+  condition: (custom or start) and not usual
+falsepositives: [Python packages under development]
+level: medium
+---
+title: Folder Offered Over The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9033
+status: experimental
+author: NabaSIEM
+description: One command turns a folder into a web server. Attackers fetch what they collected that way.
+tags: [attack.exfiltration, attack.t1048.003, attack.t1105]
+logsource: { product: linux, category: process_creation }
+detection:
+  selection:
+    CommandLine|re: '^\S*(?:python[\d.]*\s+(?:-\S+\s+)*-m\s*(?:http\.server|SimpleHTTPServer|pyftpdlib)|php[\d.]*\s+(?:\S+\s+)*-S\s|ruby[\d.]*\s+-run\s+-e\s*httpd|busybox\s+httpd)'
+  only_here:
+    CommandLine|contains: ['127.0.0.1', localhost, '::1']
+  condition: selection and not only_here
+falsepositives: [People who develop web pages]
+level: low
+---
+title: Firewall Settings Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f9034
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.004]
+logsource: { product: linux, category: file_event }
+detection:
+  selection:
+    TargetFilename|startswith: [/etc/ufw/, /etc/nftables, /etc/iptables/, /etc/firewalld/, /etc/sysconfig/iptables, /etc/sysconfig/ip6tables, /etc/sysconfig/nftables]
+    ProcessId|exists: true
+  usual:
+    Image|endswith: [/dpkg, /rpm, /apt, /apt-get, /dnf, /yum, /zypper, /apk, /pacman]
+    naba.installed: true
+  condition: selection and not usual
+falsepositives: [Administrators and management tools who open a port]
+level: low

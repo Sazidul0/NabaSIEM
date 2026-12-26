@@ -1,0 +1,31 @@
+id: m365-audit
+description: The unified audit log of Microsoft 365, such as Exchange, SharePoint and Teams
+match:
+  format: json
+  exists: [Operation, Workload, RecordType, CreationTime]
+class_uid: 6003
+sensor: true
+logsource: { product: m365, service: audit }
+time: [CreationTime]
+extract:
+  - field: ClientIP
+    pattern: '^\[?(?P<from_ip>\d+\.\d+\.\d+\.\d+|[0-9a-fA-F]*:[0-9a-fA-F:.]+)\]?(?::\d+)?$'
+  - field: ClientIPAddress
+    pattern: '^\[?(?P<from_ip>\d+\.\d+\.\d+\.\d+|[0-9a-fA-F]*:[0-9a-fA-F:.]+)\]?(?::\d+)?$'
+  - field: ActorIpAddress
+    pattern: '^\[?(?P<from_ip>\d+\.\d+\.\d+\.\d+|[0-9a-fA-F]*:[0-9a-fA-F:.]+)\]?(?::\d+)?$'
+alias:
+  eventSource: [Workload]
+  eventName: [Operation]
+  status: [ResultStatus]
+map:
+  activity: [Operation]
+  outcome: [ResultStatus]
+  user: [UserId]
+  src_ip: [from_ip]
+  message: [ObjectId, Operation]
+by:
+  - field: Operation
+    cases:
+      UserLoggedIn: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      UserLoginFailed: { class_uid: 3002, set: { activity: logon, outcome: failure } }

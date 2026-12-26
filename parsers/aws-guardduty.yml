@@ -1,0 +1,22 @@
+id: aws-guardduty
+description: Findings of Amazon GuardDuty, sent on by EventBridge
+match:
+  format: json
+  exists: [detail.type, detail.severity, detail.service, detail.accountId]
+order: 60
+class_uid: 2004
+sensor: true
+logsource: { product: aws, service: guardduty }
+time: [detail.updatedAt, time]
+finding:
+  id: detail.type
+  title: detail.title
+  severity: detail.severity
+  levels: { "1": low, "2": low, "3": low, "4": medium, "5": medium, "6": medium, "7": high, "8": high, "9": critical, "10": critical, "*": medium }
+map:
+  activity: [detail.type]
+  host: [detail.resource.instanceDetails.instanceId, detail.resource.eksClusterDetails.name]
+  user: [detail.resource.accessKeyDetails.userName]
+  src_ip: [detail.service.action.networkConnectionAction.remoteIpDetails.ipAddressV4, detail.service.action.awsApiCallAction.remoteIpDetails.ipAddressV4, detail.service.action.portProbeAction.portProbeDetails.0.remoteIpDetails.ipAddressV4, detail.service.action.kubernetesApiCallAction.remoteIpDetails.ipAddressV4]
+  domain: [detail.service.action.dnsRequestAction.domain]
+  message: [detail.description]

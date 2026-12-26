@@ -1,0 +1,52 @@
+id: linux-auditd
+description: The Linux audit system, from /var/log/audit/audit.log or forwarded as syslog
+match: { format: audit }
+logsource: { product: linux, service: auditd }
+time: [audit_time]
+# Rules for programs expect these names.
+alias:
+  Image: [exe]
+  CommandLine: [cmdline, proctitle, cmd]
+by:
+  - field: type
+    cases:
+      EXECVE: { class_uid: 1007, category: process_creation, set: { activity: launch_detail } }
+      PROCTITLE: { class_uid: 1007, set: { activity: launch_detail } }
+      SYSCALL: { class_uid: 1007, set: { activity: syscall } }
+      USER_CMD: { class_uid: 1007, set: { activity: elevate } }
+      PATH: { class_uid: 1001, set: { activity: touch } }
+      USER_AUTH: { class_uid: 3002, set: { activity: authenticate } }
+      USER_LOGIN: { class_uid: 3002, set: { activity: logon } }
+      USER_LOGOUT: { class_uid: 3002, set: { activity: logoff } }
+      ADD_USER: { class_uid: 3001, set: { activity: create_user } }
+      DEL_USER: { class_uid: 3001, set: { activity: delete_user } }
+      USER_MGMT: { class_uid: 3001, set: { activity: change_user } }
+      ADD_GROUP: { class_uid: 3006, set: { activity: create_group } }
+      CONFIG_CHANGE: { class_uid: 1008, set: { activity: change_audit_rules } }
+      DAEMON_END: { class_uid: 1008, set: { activity: audit_stopped } }
+  - field: res
+    cases:
+      success: { set: { outcome: success } }
+      "1": { set: { outcome: success } }
+      failed: { set: { outcome: failure } }
+      "0": { set: { outcome: failure } }
+  # A client offers one key after the other until one fits, and each is a failed login here.
+  # Only a wrong password is a guess, which PAM reports.
+  - when: { type: USER_LOGIN, res: failed }
+    field: terminal
+    cases:
+      ssh: { set: { activity: offer_key, outcome: unknown } }
+      sshd: { set: { activity: offer_key, outcome: unknown } }
+  - when: { type: USER_AUTH, res: failed, op: "PAM:authentication" }
+    field: terminal
+    cases:
+      ssh: { set: { activity: logon } }
+      sshd: { set: { activity: logon } }
+map:
+  host: [host]
+  user: [acct, AUID, UID]
+  process: [exe]
+  cmdline: [cmdline, proctitle, cmd]
+  src_ip: [addr]
+  pid: [pid]
+  ppid: [ppid]

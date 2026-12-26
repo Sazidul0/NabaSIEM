@@ -1,0 +1,35 @@
+id: juniper-structured
+description: Juniper SRX firewalls and other Junos devices with "structured-data"
+match:
+  format: syslog
+  pattern: { msgid: '^(?:RT_|IDP_|AV_|APPTRACK_|WEBFILTER_|SSHD_LOGIN_|UI_|WEB_AUTH_)' }
+order: 85
+class_uid: 4001
+sensor: true
+logsource: { product: juniper, category: firewall }
+alias:
+  src_port: [source-port]
+  dst_port: [destination-port]
+  junos_event: [msgid]
+map:
+  host: [host]
+  user: [username]
+  src_ip: [source-address]
+  dst_ip: [destination-address]
+  cmdline: [command]
+  message: [message, msgid]
+finding:
+  id: msgid
+  title: attack-name
+  severity: threat-severity
+  levels: { CRITICAL: high, HIGH: high, MEDIUM: medium, LOW: low, INFO: none, "*": low }
+by:
+  - field: msgid
+    cases:
+      RT_FLOW_SESSION_DENY: { set: { activity: deny } }
+      RT_FLOW_SESSION_CREATE: { set: { activity: allow } }
+      RT_FLOW_SESSION_CLOSE: { set: { activity: close } }
+      SSHD_LOGIN_FAILED: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      UI_LOGIN_EVENT: { class_uid: 3002, set: { activity: logon, outcome: success } }
+      UI_CMDLINE_READ_LINE: { set: { activity: command } }
+      AV_VIRUS_DETECTED_MT: { set: { activity: threat_found } }

@@ -1,0 +1,29 @@
+id: web-access
+description: nginx and Apache access logs, in the common and combined formats
+match:
+  format: text
+  pattern:
+    message: '^\S+ .{0,300}\[\d\d/[A-Z][a-z]{2}/\d{4}:\d\d:\d\d:\d\d [+-]\d{4}\] "'
+class_uid: 4002
+logsource: { category: webserver }
+time: [web_time]
+extract:
+  - field: message
+    pattern: '^(?:[^\s:]+:\d+ )?(?P<web_ip>\S+) \S+ (?P<web_user>.+?) \[(?P<web_time>[^\]]+)\] "(?P<web_method>[A-Za-z_-]+) (?P<web_uri>(?P<web_stem>[^ ?"]*)(?:\?(?P<web_query>[^ "]*))?)(?: HTTP/[\d.]+)?" (?P<web_status>\d{3}) \S+(?: "(?P<web_referer>(?:[^"\\]|\\.)*)" "(?P<web_agent>(?:[^"\\]|\\.)*)")?'
+  # Not a proper request, such as a port scan.
+  - field: message
+    pattern: '^(?:[^\s:]+:\d+ )?(?P<web_ip>\S+) \S+ (?P<web_user>.+?) \[(?P<web_time>[^\]]+)\] '
+# The names public Sigma rules use for web servers.
+alias:
+  c-ip: [web_ip]
+  cs-method: [web_method]
+  cs-uri: [web_uri]
+  cs-uri-stem: [web_stem]
+  cs-uri-query: [web_query]
+  sc-status: [web_status]
+  cs-referer: [web_referer]
+  cs-user-agent: [web_agent]
+map:
+  src_ip: [web_ip]
+  user: [web_user]
+  message: [message]

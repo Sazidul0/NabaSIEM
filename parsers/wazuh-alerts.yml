@@ -1,0 +1,26 @@
+id: wazuh-alerts
+description: Alerts of Wazuh 4 (alerts.json). NabaSIEM then groups, investigates and explains them
+match:
+  format: json
+  exists: [rule.level, rule.description, rule.id, agent.name, manager.name]
+order: 40
+class_uid: 2004
+sensor: true
+logsource: { product: wazuh, service: alert }
+time: [timestamp]
+finding:
+  id: rule.id
+  title: rule.description
+  severity: rule.level
+  # Up to 3, Wazuh only tells what is normal.
+  levels: { "0": none, "1": none, "2": none, "3": none, "4": low, "5": low, "6": low, "7": medium, "8": medium, "9": medium, "10": medium, "11": medium, "12": high, "13": high, "14": high, "15": critical, "16": critical, "*": low }
+map:
+  activity: [decoder.name]
+  host: [agent.name]
+  user: [data.dstuser, data.srcuser, data.win.eventdata.targetUserName, data.win.eventdata.user, data.audit.auid]
+  src_ip: [data.srcip, data.win.eventdata.ipAddress, data.win.eventdata.sourceIp, data.src_ip]
+  dst_ip: [data.dstip, data.win.eventdata.destinationIp, data.dest_ip]
+  process: [data.win.eventdata.image, data.win.eventdata.newProcessName, data.audit.exe]
+  cmdline: [data.win.eventdata.commandLine, data.command]
+  hash: [syscheck.sha256_after]
+  message: [full_log, rule.description]

@@ -1,0 +1,34 @@
+id: checkpoint
+description: Check Point firewalls over syslog from Log Exporter. For CEF, LEEF and JSON the general parsers do
+match:
+  format: syslog
+  exists: [action, origin, loguid]
+order: 85
+class_uid: 4001
+sensor: true
+logsource: { product: checkpoint, category: firewall }
+time: [time]
+alias:
+  src_port: [s_port]
+  dst_port: [service]
+map:
+  host: [originsicname, origin, host]
+  user: [user, src_user_name]
+  src_ip: [src, client_ip]
+  dst_ip: [dst]
+  domain: [dst_domain_name, resource]
+  activity: [action]
+  message: [message_info, reason, attack, product]
+finding:
+  id: attack
+  title: attack
+  severity: confidence_level
+  levels: { "5": high, "4": medium, "3": medium, High: high, Medium: medium, "*": low }
+by:
+  - field: action
+    cases:
+      Drop: { service: traffic, set: { activity: deny } }
+      Reject: { service: traffic, set: { activity: deny } }
+      Accept: { service: traffic, set: { activity: allow } }
+      Failed Log In: { class_uid: 3002, set: { activity: logon, outcome: failure } }
+      Log In: { class_uid: 3002, set: { activity: logon, outcome: success } }

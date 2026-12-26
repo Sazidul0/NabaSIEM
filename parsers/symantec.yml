@@ -1,0 +1,30 @@
+id: symantec
+description: What Symantec Endpoint Protection Manager reports over syslog
+match:
+  pattern: { message: '(?:^|SymantecServer: )(?:Virus found|Security risk found|Potential risk found|Commercial application detected|Forced SONAR threat detected),(?:IP Address: |Computer name: )|,Admin: [^,]*,Administrator +log on' }
+order: 85
+class_uid: 2004
+sensor: true
+logsource: { product: symantec, category: antivirus }
+extract:
+  - field: message
+    pattern: '(?P<sep_event>[\w ]+),(?:IP Address: (?P<sep_ip>[^,]*),)?Computer name: (?P<sep_host>[^,]*),.*?\bRisk name: (?P<Signature>[^,]*),Occurrences: \d+,(?P<TargetFilename>.*?),"?[^,]*"?,Actual action: (?P<sep_action>[^,]*),(?:.*?,User(?: Name)?: (?P<sep_user>[^,]*))?'
+    set: { activity: threat_found }
+  - field: message
+    pattern: ',Admin: (?P<sep_user>[^,]*),Administrator +log on failed'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: ',Admin: (?P<sep_user>[^,]*),Administrator +log on succeeded'
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+map:
+  host: [sep_host]
+  user: [sep_user]
+  src_ip: [sep_ip]
+  message: [message]
+finding:
+  id: Signature
+  title: Signature
+  severity: sep_action
+  levels: { Left alone: high, All actions failed: high, Access denied: medium, "*": medium }

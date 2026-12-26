@@ -1,0 +1,30 @@
+id: vault
+description: The audit log of HashiCorp Vault and OpenBao. Switch it on with "vault audit enable file"
+match:
+  format: json
+  exists: [type, time, request.id, request.path, request.operation]
+order: 85
+class_uid: 6003
+logsource: { product: vault, service: audit }
+time: [time]
+extract:
+  - field: request.path
+    pattern: '^auth/[^/]+/login(?:/(?P<login_name>[^/]+))?$'
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+alias:
+  vault_path: [request.path]
+  vault_operation: [request.operation]
+  vault_policies: [auth.policies]
+map:
+  user: [auth.metadata.username, login_name, auth.display_name]
+  src_ip: [request.remote_address]
+  message: [request.path]
+by:
+  # Each question is there twice. Only the answer tells how it ended.
+  - field: type
+    cases:
+      request: { set: { activity: request } }
+  - field: error
+    cases:
+      "*": { set: { outcome: failure } }

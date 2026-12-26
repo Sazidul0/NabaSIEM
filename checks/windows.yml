@@ -1,0 +1,294 @@
+# What a safe Windows machine looks like. See linux.yml for how this works.
+#   registry: a key under HKEY_LOCAL_MACHINE and the 'name' of a value in it. Of several
+#   keys the first one that has the value counts, so what a group policy sets comes first.
+#   policy: a rule for passwords, as Windows applies it to local accounts
+#   since: from this build of Windows on, 'unset' is something else. "?" = nobody can tell
+topics:
+  remote:
+    name: Remote access
+    maps: { PCI DSS 4.0: [2.2.6, 2.2.7, 8.3.1], ISO 27001: [A.8.5, A.8.20], NIST CSF 2.0: [PR.AA-03, PR.AA-05], HIPAA: ["164.312(d)", "164.312(e)(1)"], GDPR: ["Art. 32"] }
+  accounts:
+    name: Accounts and passwords
+    maps: { PCI DSS 4.0: [2.2.6, 8.2.1, 8.3.4, 8.3.6], ISO 27001: [A.5.17, A.8.2, A.8.5], NIST CSF 2.0: [PR.AA-01, PR.AA-05], HIPAA: ["164.308(a)(5)(ii)(D)", "164.312(a)(1)"], GDPR: ["Art. 32"] }
+  kernel:
+    name: Protection of the system
+    maps: { PCI DSS 4.0: [2.2.1, 2.2.6], ISO 27001: [A.8.9], NIST CSF 2.0: [PR.PS-01], HIPAA: ["164.308(a)(1)(ii)(B)"], GDPR: ["Art. 32"] }
+  malware:
+    name: Protection from malware
+    maps: { PCI DSS 4.0: [5.2.1, 5.3.2], ISO 27001: [A.8.7], NIST CSF 2.0: [PR.PS-05, DE.CM-09], HIPAA: ["164.308(a)(5)(ii)(B)"], GDPR: ["Art. 32"] }
+  network:
+    name: Network
+    maps: { PCI DSS 4.0: [1.5.1, 2.2.4], ISO 27001: [A.8.20, A.8.22], NIST CSF 2.0: [PR.IR-01, PR.PS-01], HIPAA: ["164.312(e)(1)"], GDPR: ["Art. 32"] }
+  records:
+    name: Records and time
+    maps: { PCI DSS 4.0: [10.2.1, 10.3.1, 10.6.1], ISO 27001: [A.8.15, A.8.17], NIST CSF 2.0: [PR.PS-04, DE.CM-09], HIPAA: ["164.312(b)"], GDPR: ["Art. 32"] }
+  updates:
+    name: Updates
+    maps: { PCI DSS 4.0: [6.3.3], ISO 27001: [A.8.8, A.8.19], NIST CSF 2.0: [PR.PS-02, ID.RA-01], HIPAA: ["164.308(a)(1)(ii)(B)"], GDPR: ["Art. 32"] }
+
+checks:
+  # Remote access
+  - id: win-rdp-nla
+    title: Remote Desktop asks who you are before it shows a screen
+    topic: remote
+    level: high
+    why: Without this, anyone who reaches the machine can attack the sign-in screen itself.
+    fix: System settings, Remote Desktop, require Network Level Authentication. Or set the group policy of that name.
+    when: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services', 'SYSTEM\CurrentControlSet\Control\Terminal Server'], name: fDenyTSConnections, is: ["0"] }]
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services', 'SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp'], name: UserAuthentication, is: ["1"], unset: "1" }]
+  - id: win-rdp-tls
+    title: Remote Desktop is encrypted with TLS
+    topic: remote
+    level: medium
+    why: The older way does not show whether this really is the machine you wanted.
+    fix: Group policy "Require use of specific security layer for remote (RDP) connections" = SSL.
+    when: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services', 'SYSTEM\CurrentControlSet\Control\Terminal Server'], name: fDenyTSConnections, is: ["0"] }]
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services', 'SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp'], name: SecurityLayer, least: 1, unset: "2" }]
+  - id: win-winrm
+    title: Remote management never sends passwords in the clear
+    topic: remote
+    level: medium
+    why: Whoever listens on the way would have the password of an administrator.
+    fix: Group policy, Windows Remote Management (WinRM) Service, disable "Allow Basic authentication" and "Allow unencrypted traffic".
+    test:
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows\WinRM\Service', 'SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Service'], name: AllowUnencryptedTraffic, is: ["0"], unset: "0" }
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows\WinRM\Service'], name: AllowBasic, is: ["0"], unset: "0" }
+  - id: win-uac-remote
+    title: Local administrators have no full rights over the network
+    topic: remote
+    level: high
+    why: With one stolen local password, an attacker could otherwise go from machine to machine.
+    fix: Delete the value LocalAccountTokenFilterPolicy, or set it to 0.
+    test: [{ registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'], name: LocalAccountTokenFilterPolicy, is: ["0"], unset: "0" }]
+
+  # Accounts and passwords
+  - id: win-length
+    title: New passwords have at least 12 characters
+    topic: accounts
+    level: medium
+    why: Length is what makes guessing slow.
+    fix: Group policy, Account Policies, Password Policy, "Minimum password length" = 12.
+    test: [{ policy: min_password_length, least: 12 }]
+  - id: win-lock
+    title: Wrong passwords lock an account for a while
+    topic: accounts
+    level: medium
+    why: Otherwise passwords can be tried without end.
+    fix: Group policy, Account Policies, Account Lockout Policy, "Account lockout threshold" = 10 or less, but not 0.
+    test: [{ policy: lockout_threshold, least: 1, most: 10 }]
+  - id: win-autologon
+    title: The machine does not sign in by itself
+    topic: accounts
+    level: high
+    why: Then the password lies in the registry, where programs can read it.
+    fix: Set AutoAdminLogon to 0 and delete DefaultPassword, both under Winlogon.
+    test: [{ registry: ['SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'], name: AutoAdminLogon, is: ["0"], unset: "0" }]
+  - id: win-idle
+    title: The screen locks when nobody uses it
+    topic: accounts
+    level: medium
+    why: A session that was left open works for whoever sits down there.
+    fix: Group policy, Security Options, "Interactive logon - Machine inactivity limit" = 900 seconds or less.
+    test: [{ registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'], name: InactivityTimeoutSecs, least: 1, most: 900 }]
+  - id: win-lmhash
+    title: Passwords are not stored in the oldest form
+    topic: accounts
+    level: high
+    why: LM hashes are guessed within minutes.
+    fix: Group policy, Security Options, "Do not store LAN Manager hash value on next password change" = enabled.
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Control\Lsa'], name: NoLMHash, is: ["1"], unset: "1" }]
+  - id: win-ntlm
+    title: Old forms of signing in over the network are refused
+    topic: accounts
+    level: medium
+    why: LM and the first NTLM can be guessed or passed on by someone on the way.
+    fix: Group policy, Security Options, "LAN Manager authentication level" = Send NTLMv2 response only. Refuse LM and NTLM.
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Control\Lsa'], name: LmCompatibilityLevel, least: 5, unset: "3" }]
+  - id: win-anonymous
+    title: Nobody can list the accounts without signing in
+    topic: accounts
+    level: medium
+    why: A list of names is the first half of guessing passwords.
+    fix: Group policy, Security Options, "Do not allow anonymous enumeration of SAM accounts" = enabled.
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Control\Lsa'], name: RestrictAnonymousSAM, is: ["1"], unset: "1" }]
+
+  # Protection of the system
+  - id: win-uac
+    title: Windows asks before a program gets the rights of an administrator
+    topic: kernel
+    level: high
+    why: Otherwise everything an administrator opens runs with full rights.
+    fix: Group policy, Security Options, "User Account Control - Run all administrators in Admin Approval Mode" = enabled, and do not choose "Elevate without prompting".
+    test:
+      - { registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'], name: EnableLUA, is: ["1"], unset: "1" }
+      - { registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'], name: ConsentPromptBehaviorAdmin, least: 1, unset: "5" }
+  - id: win-lsass
+    title: The store of signed-in passwords is protected
+    topic: kernel
+    level: high
+    why: Tools like Mimikatz read passwords and tickets out of the program lsass.
+    fix: Set RunAsPPL to 1 under SYSTEM\CurrentControlSet\Control\Lsa, then restart. Try it first where smart cards or special sign-in programs are used.
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\System', 'SYSTEM\CurrentControlSet\Control\Lsa'], name: RunAsPPL, least: 1, unset: "0" }]
+  - id: win-wdigest
+    title: Passwords are not kept readable in memory
+    topic: kernel
+    level: high
+    why: With this old setting, anyone with the rights of an administrator reads the passwords of all who are signed in. Attackers switch it on for that.
+    fix: Delete UseLogonCredential under SecurityProviders\WDigest, or set it to 0. If nobody here set it to 1, look for an intruder.
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'], name: UseLogonCredential, is: ["0"], unset: "0" }]
+  - id: win-installer
+    title: Installers do not run with full rights for everyone
+    topic: kernel
+    level: high
+    why: Every user could become an administrator with a small installer.
+    fix: Group policy, Windows Installer, disable "Always install with elevated privileges".
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\Installer'], name: AlwaysInstallElevated, is: ["0"], unset: "0" }]
+  - id: win-drivers
+    title: Drivers with known weaknesses are not loaded
+    topic: kernel
+    level: medium
+    why: Attackers bring such drivers along to switch off protection.
+    fix: Windows Security, Device security, Core isolation, switch on "Microsoft Vulnerable Driver Blocklist".
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Control\CI\Config'], name: VulnerableDriverBlocklistEnable, is: ["1"], unset: "1" }]
+  - id: win-autorun
+    title: Nothing starts by itself from USB sticks and discs
+    topic: kernel
+    level: medium
+    why: Plugging in a stick would be enough to infect the machine.
+    fix: Group policy, AutoPlay Policies, "Turn off Autoplay" = all drives.
+    test: [{ registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'], name: NoDriveTypeAutoRun, is: ["255"] }]
+  - id: win-printers
+    title: Only administrators install printer drivers
+    topic: kernel
+    level: high
+    why: Without this, the weakness called PrintNightmare is open again.
+    fix: Set RestrictDriverInstallationToAdministrators to 1 or delete it.
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint'], name: RestrictDriverInstallationToAdministrators, is: ["1"], unset: "1" }]
+
+  # Protection from malware
+  - id: win-defender
+    title: Protection from malware is on
+    topic: malware
+    level: high
+    why: Attackers switch it off first.
+    fix: Remove the policy that turns off Microsoft Defender. If another product protects this machine, its maker sets this on purpose.
+    test:
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows Defender'], name: DisableAntiSpyware, is: ["0"], unset: "0" }
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection', 'SOFTWARE\Microsoft\Windows Defender\Real-Time Protection'], name: DisableRealtimeMonitoring, is: ["0"], unset: "0" }
+  - id: win-smartscreen
+    title: Windows warns of unknown programs from the internet
+    topic: malware
+    level: low
+    why: Many attacks begin with a program that somebody was talked into opening.
+    fix: Group policy, File Explorer, "Configure Windows Defender SmartScreen" = enabled.
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\System'], name: EnableSmartScreen, least: 1, unset: "1" }]
+
+  # Network
+  - id: win-firewall
+    title: The firewall is on in every kind of network
+    topic: network
+    level: high
+    why: Services that were opened by accident are then not reachable at once.
+    fix: Set-NetFirewallProfile -All -Enabled True
+    test:
+      - { registry: ['SOFTWARE\Policies\Microsoft\WindowsFirewall\DomainProfile', 'SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile'], name: EnableFirewall, is: ["1"] }
+      - { registry: ['SOFTWARE\Policies\Microsoft\WindowsFirewall\StandardProfile', 'SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile'], name: EnableFirewall, is: ["1"] }
+      - { registry: ['SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile', 'SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile'], name: EnableFirewall, is: ["1"] }
+  - id: win-smb1
+    title: The first version of file sharing is off
+    topic: network
+    level: high
+    why: WannaCry spread through it. Nothing that is still supported needs it.
+    fix: Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol
+    any: true
+    test:
+      - { registry: ['SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'], name: SMB1, is: ["0"] }
+      - { registry: ['SYSTEM\CurrentControlSet\Services\mrxsmb10'], name: Start, is: ["4"], unset: "4" }
+  - id: win-smb-sign
+    title: File sharing is signed
+    topic: network
+    level: medium
+    why: Otherwise someone on the way can pass a sign-in on to another machine and get in there.
+    fix: Group policy, Security Options, "Microsoft network server" and "Microsoft network client - Digitally sign communications (always)" = enabled.
+    test:
+      - { registry: ['SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters'], name: RequireSecuritySignature, is: ["1"], unset: "0", since: ["26100", "?"] }
+      - { registry: ['SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters'], name: RequireSecuritySignature, is: ["1"], unset: "0", since: ["26100", "1"] }
+  - id: win-llmnr
+    title: Names are not asked of the whole network
+    topic: network
+    level: medium
+    why: When a name is not found, anyone nearby can answer and collect a sign-in.
+    fix: Group policy, DNS Client, "Turn off multicast name resolution" = enabled.
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows NT\DNSClient'], name: EnableMulticast, is: ["0"], unset: "1" }]
+  - id: win-ldap
+    title: This domain controller only takes signed requests
+    topic: network
+    level: high
+    why: Otherwise someone on the way can use the sign-in of an administrator to change the domain.
+    fix: Group policy, Security Options, "Domain controller - LDAP server signing requirements" = Require signing.
+    when: [{ registry: ['SYSTEM\CurrentControlSet\Control\ProductOptions'], name: ProductType, is: [LanmanNT] }]
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Services\NTDS\Parameters'], name: LDAPServerIntegrity, is: ["2"], unset: "1" }]
+  - id: win-tls
+    title: Old versions of encryption are refused
+    topic: network
+    level: medium
+    why: SSL 3 and TLS 1.0 can be broken.
+    fix: Under SecurityProviders\SCHANNEL\Protocols set Enabled to 0 for "SSL 3.0\Server" and "TLS 1.0\Server". Check first that no old device needs them.
+    test:
+      - { registry: ['SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\SSL 3.0\Server'], name: Enabled, is: ["0"], unset: "0" }
+      - { registry: ['SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.0\Server'], name: Enabled, is: ["0"], unset: "1" }
+
+  # Records and time
+  - id: win-log-commands
+    title: Windows records which commands were started
+    topic: records
+    level: medium
+    why: Without the command line, a record says only that PowerShell ran, not what it did.
+    fix: Group policy, System, Audit Process Creation, "Include command line in process creation events" = enabled, and switch on "Audit Process Creation". With Sysmon this is not needed.
+    any: true
+    test:
+      - { registry: ['SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit'], name: ProcessCreationIncludeCmdLine_Enabled, is: ["1"] }
+      - { registry: ['SYSTEM\CurrentControlSet\Services\Sysmon64', 'SYSTEM\CurrentControlSet\Services\Sysmon'], name: Start, most: 3 }
+  - id: win-log-powershell
+    title: PowerShell records what it runs
+    topic: records
+    level: medium
+    why: Most attacks on Windows use it, often without leaving a file.
+    fix: Group policy, Windows PowerShell, "Turn on PowerShell Script Block Logging" = enabled.
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging'], name: EnableScriptBlockLogging, is: ["1"] }]
+  - id: win-log-size
+    title: The security log is large enough
+    topic: records
+    level: low
+    why: With 20 MB, a busy machine forgets after hours. Whoever wants to hide something only has to make noise.
+    fix: wevtutil sl Security /ms:209715200
+    any: true
+    test:
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows\EventLog\Security'], name: MaxSize, least: 131072 }
+      - { registry: ['SYSTEM\CurrentControlSet\Services\EventLog\Security'], name: MaxSize, least: 134217728 }
+  - id: win-time
+    title: The clock is set from the network
+    topic: records
+    level: medium
+    why: Records of several machines can only be compared when their clocks agree.
+    fix: Set the service "Windows Time" to start by itself.
+    test: [{ registry: ['SYSTEM\CurrentControlSet\Services\W32Time'], name: Start, most: 3 }, { registry: ['SYSTEM\CurrentControlSet\Services\W32Time\Parameters'], name: Type, is: [NTP, NT5DS, AllSync], unset: NTP }]
+
+  # Updates
+  - id: win-updates
+    title: Updates are installed by themselves
+    topic: updates
+    level: high
+    why: Most attacks use weaknesses for which an update has been there for weeks.
+    fix: Remove the group policy that turns off automatic updates. With another way of updating, this may stay as it is.
+    test:
+      - { registry: ['SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'], name: NoAutoUpdate, is: ["0"], unset: "0" }
+      - { registry: ['SYSTEM\CurrentControlSet\Services\wuauserv'], name: Start, most: 3 }
+  - id: win-wsus
+    title: The own update server is reached over an encrypted way
+    topic: updates
+    level: medium
+    why: Otherwise someone on the way can slip in a false update, which runs with full rights.
+    fix: Set up WSUS with HTTPS and change its address in the group policy.
+    when: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'], name: WUServer }]
+    test: [{ registry: ['SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'], name: WUServer, starts: "https://" }]

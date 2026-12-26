@@ -1,0 +1,119 @@
+title: Somebody Asks A Name Server For All Its Names
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8020
+status: experimental
+author: NabaSIEM
+tags: [attack.reconnaissance, attack.t1590.002]
+detection:
+  asked:
+    naba.activity: zone_transfer
+  condition: asked
+falsepositives: [A second name server that is not set up yet]
+level: low
+---
+title: Very Long Name Looked Up
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8021
+name: long_name
+status: experimental
+author: NabaSIEM
+description: Building block. Data is hidden in names that somebody looks up.
+detection:
+  long:
+    naba.activity: dns
+    naba.domain|re: '(?i)^[a-z0-9_+/=-]{30,}\.([a-z0-9_+/=-]+\.)*[a-z0-9-]+\.[a-z0-9-]+\.?$'
+  # Checks of mail and programs that ask by fingerprint, and names inside big clouds.
+  known:
+    naba.domain|re: '(?i)\.(in-addr\.arpa|ip6\.arpa|sophosxl\.net|mcafee\.com|spamhaus\.(org|net)|barracudabrts\.com|senderbase\.org|e5\.sk|amazonaws\.com|cloudfront\.net|windows\.net|azure\.com|akamaiedge\.net|googleusercontent\.com|_domainkey\..*)\.?$'
+  condition: long and not known
+level: informational
+---
+title: Data Sent Out Through Name Lookups
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8022
+status: experimental
+author: NabaSIEM
+description: One machine looks up many different very long names. This gets data past most firewalls.
+tags: [attack.exfiltration, attack.command-and-control, attack.t1048.003, attack.t1071.004]
+correlation:
+  type: value_count
+  rules: [long_name]
+  group-by: [naba.src_ip, naba.host]
+  timespan: 10m
+  condition: { field: naba.domain, gte: 60 }
+falsepositives: [Protection programs that ask their maker by name lookup]
+level: medium
+---
+title: Virtual Machines Killed From The Command Line
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8023
+status: experimental
+author: NabaSIEM
+description: Before ransomware encrypts the disks of virtual machines, it switches all of them off.
+tags: [attack.impact, attack.t1489]
+logsource: { product: vmware, service: shell }
+detection:
+  off:
+    CommandLine|contains: [vm process kill, vmsvc/power.off, vmsvc/power.shutdown]
+  all_of_them:
+    CommandLine|contains: [getallvms, process list, xargs, 'for ', 'while ']
+  condition: off and all_of_them
+level: high
+---
+title: Protection Of A Virtual Machine Host Weakened
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8024
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.impact, attack.t1562.001, attack.t1490]
+logsource: { product: vmware, service: shell }
+detection:
+  programs_of_others:
+    CommandLine|contains: [execInstalledOnly, acceptance set --level=CommunitySupported, acceptance set --level CommunitySupported]
+  recording:
+    CommandLine|contains|all: [system syslog config set, loghost]
+  firewall:
+    CommandLine|contains|all: [network firewall set, 'false']
+  way_back:
+    CommandLine|contains: [snapshot.removeall]
+  condition: 1 of them
+falsepositives: [Work on the host]
+level: medium
+---
+title: Shell Opened In A Container
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8025
+status: experimental
+author: NabaSIEM
+description: A person works inside a running container. Checks of health run a command, and not only a shell.
+tags: [attack.execution, attack.t1609]
+logsource: { product: docker, service: events }
+detection:
+  shell:
+    naba.activity|re: '^exec_create: (/usr)?(/bin/)?(ba|a|z|da)?sh( -i| -l)?\s*$'
+  condition: shell
+falsepositives: [A person who looks for a fault]
+level: low
+---
+title: Running Program Has No File Any More
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8026
+status: experimental
+author: NabaSIEM
+description: osquery says that the file of a running program was deleted. Malware does this to hide.
+tags: [attack.defense-evasion, attack.t1070.004]
+logsource: { product: osquery }
+detection:
+  gone:
+    naba.activity: [added, snapshot]
+    on_disk: 0
+  program:
+    Image|startswith: ['/', 'C:']
+  condition: gone and program
+falsepositives: [A program that was updated and not started again]
+level: medium
+---
+title: Person Reports A Request For A Second Factor That Was Not Theirs
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f8027
+status: experimental
+author: NabaSIEM
+description: Somebody else has the password already.
+tags: [attack.initial-access, attack.credential-access, attack.t1078, attack.t1621]
+detection:
+  said:
+    naba.activity: reported_as_fraud
+  condition: said
+level: high

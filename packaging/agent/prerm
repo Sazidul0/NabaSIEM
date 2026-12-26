@@ -1,0 +1,6 @@
+#!/bin/sh
+# Debian says "remove", Red Hat says how many versions stay.
+case "$1" in remove | 0) ;; *) exit 0 ;; esac
+[ -x /usr/local/bin/nabasiem-agent ] || exit 0
+# Refuses while measures are in force on this machine, because nobody could undo them later.
+/usr/local/bin/nabasiem-agent uninstall

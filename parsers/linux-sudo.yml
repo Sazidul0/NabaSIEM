@@ -1,0 +1,17 @@
+id: linux-sudo
+description: sudo command records over syslog
+match:
+  format: syslog
+  equals: { app: [sudo] }
+class_uid: 1007
+logsource: { product: linux, service: sudo }
+extract:
+  - field: message
+    pattern: '^\s*(?P<sudo_user>\S+) : .*USER=(?P<run_as>\S+) ; COMMAND=(?P<command>.*)$'
+    set: { activity: elevate }
+map:
+  host: [host]
+  user: [sudo_user]
+  cmdline: [command]
+  message: [message]
+  pid: [pid]

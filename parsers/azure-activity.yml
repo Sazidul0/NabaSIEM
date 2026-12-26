@@ -1,0 +1,16 @@
+id: azure-activity
+description: What is done to the resources of an Azure subscription
+match:
+  format: json
+  exists: [operationName, resourceId, category]
+order: 70
+class_uid: 6003
+sensor: true
+logsource: { product: azure, service: activitylogs }
+time: [time, eventTimestamp]
+map:
+  activity: [operationName.value, operationName]
+  outcome: [resultType, status.value]
+  user: [caller, identity.claims.name, 'identity.claims.http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn', identity.authorization.evidence.principalId]
+  src_ip: [callerIpAddress]
+  message: [resourceId]

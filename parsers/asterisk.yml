@@ -1,0 +1,16 @@
+id: asterisk
+description: Sign-ins on the telephone server Asterisk
+match:
+  pattern: { message: "(?:Registration from|Request '\\w+' from) '.*' failed for '" }
+order: 130
+class_uid: 3002
+logsource: { product: asterisk, service: security }
+extract:
+  - field: message
+    pattern: "'[^']*?sip:(?P<sip_user>[^@'>]+)@[^']*' failed for '(?P<sip_ip>[0-9a-fA-F.:]+?)(?::\\d+)?'"
+    set: { activity: logon, outcome: failure }
+map:
+  host: [host]
+  user: [sip_user]
+  src_ip: [sip_ip]
+  message: [message]

@@ -1,0 +1,24 @@
+id: sophos-central
+description: Events and alerts of Sophos Central as JSON
+match:
+  format: json
+  exists: [type, customer_id, severity]
+  pattern: { type: '^Event::' }
+order: 85
+class_uid: 2004
+sensor: true
+logsource: { product: sophos, category: antivirus }
+time: [when, created_at]
+alias:
+  Signature: [threat]
+map:
+  activity: [type]
+  host: [location, dhost]
+  user: [suser, source]
+  src_ip: [source_info.ip]
+  message: [name]
+finding:
+  id: type
+  title: name
+  severity: severity
+  levels: { critical: high, high: high, medium: medium, low: none, none: none, "*": none }

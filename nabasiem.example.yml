@@ -1,0 +1,171 @@
+# Copy to nabasiem.yml. Every setting is optional; these are the defaults
+# unless a comment says otherwise.
+listen: 127.0.0.1:7443          # Use 0.0.0.0:7443 for other machines. That needs tls below.
+# tls:                          # A renewed certificate is loaded without a restart.
+#   cert: /etc/nabasiem/cert.pem
+#   key: /etc/nabasiem/key.pem
+allow_insecure_http: false      # true only when a TLS proxy on this machine sits in front
+syslog_listen: 127.0.0.1:5514   # TCP and UDP, no sign-in. "" turns it off.
+syslog_allow: []                # Who may send syslog. Needed for other machines: [10.0.0.0/8]
+# syslog_tls:                   # Encrypted syslog (RFC 5425), with the certificate from tls. Use this across networks
+#   listen: 0.0.0.0:6514
+#   client_ca: /etc/nabasiem/senders.pem   # Only senders with a certificate from here. Then syslog_allow is not needed
+syslog_tenant: default
+data_dir: data                  # Readable only by the account that runs the server
+agent_settings: ""              # Settings that groups of agents share, see agents.example.yml. Read again when it changes
+agent_silent_secs: 300          # Warn when an agent gives no sign of life for this long
+sender_silent_hours: 24         # Warn when a firewall or program that used to send events is quiet for this long. 0 = never
+min_free_mb: 1024               # Take in nothing more when the disk has less room than this. Agents keep their events. 0 = no limit
+full_disk_keep_days: 90         # Close to that, events older than this many days are deleted early. 0 = never
+max_sender_gb_per_day: 20       # One token or syslog address may send this much, then it raises an alert and has to wait. 0 = no limit
+retention_days: 365             # Older events are deleted; evidence behind alerts stays. 0 = keep all
+workers: 0                      # Threads for parsing and rules. 0 = half the cores, at most 4
+rules_dir: rules
+parsers_dir: parsers
+
+correlation:
+  dedupe_secs: 900              # Repeats inside this window become a counter
+  degree_limit: 15              # Internal entities with more peers stop linking incidents
+  max_entities: 60
+  noisy_rule_per_day: 200
+  shared_entities: []           # Example: [{ kind: ip, value: 10.0.0.1 }, { kind: host, value: dc01 }]
+
+triage:
+  mode: rules                   # rules = no AI. local = a model on your own network. claude = over the internet, with names
+                                # of machines, accounts and addresses replaced and secrets removed
+  settle_secs: 1800             # Wait for related alerts before the review
+  min_score: 40                 # Lower scores never reach a model
+  max_brief_tokens: 1500
+  max_output_tokens: 800
+  daily_token_budget: 200000    # Per tenant. When spent, fixed rules take over.
+  local_url: http://127.0.0.1:8081/v1/chat/completions
+  local_model: local
+  # local_key_file: /etc/nabasiem/model-key    # If your model server wants a key
+  claude_url: https://api.anthropic.com/v1/messages
+  claude_model: ""              # For example claude-opus-5-6. Thinking costs up to 3,000 tokens a question on top of the answer
+  # claude_key_file: /etc/nabasiem/claude-key
+  timeout_secs: 300             # 'nabasiem check' measures the model and says if this is too short
+  study_score: 70               # From this score on, the model explains an incident unasked. 0 = only when asked
+  max_study_tokens: 3000        # Size of the case file that it reads for that
+  lookups: 0                    # Questions it may pick from a list first, up to 350 tokens each. Try 2 with a
+                                # large model. Our small one did no better with them, and once worse
+  same_before: 2                # No model is asked again about what people closed as harmless so often. It stays open. 0 = always ask
+
+policy:
+  protected: []                 # Never contained. Example: [{ kind: host, value: dc01 }]
+  approval_ttl_secs: 1800       # An unanswered request expires and is not run
+  max_affected_per_hour: 20     # Machines, accounts and addresses that approved measures may touch
+  two_person_high: false        # Two different approvers for isolate_host and disable_user
+  order_ttl_secs: 3600          # An agent that was away for longer no longer carries out an approved measure
+  auto_evidence_score: 50       # From this score on, agents record the state of their machine at once. 0 = never.
+                                # Every alert of severity 'high' reaches 50
+  approver_closes_score: 90     # From this score on, only an approver can close an incident as harmless. 0 = every analyst
+
+reach:                          # Who else carries out approved measures, beyond the agents
+  block_list: false             # true = firewalls and name servers can fetch what was approved to be blocked, one entry a line:
+                                # /lists/addresses (or addresses4, addresses6) and /lists/domains. Each needs a token:
+                                # nabasiem token add default fw1 firewall. It goes into the password field, with any user name
+  hooks: []                     # Your own automation, such as n8n, Shuffle, Tines or a script. Each call is signed, see docs/RESPONSE.md. Example:
+  #  - { name: directory, does: [disable_user], url: "https://automation.example.com/hook/7", key_file: /etc/nabasiem/hook-key }
+  #    # does: block_ip, block_domain, disable_user (accounts that are not local) and isolate_host (machines without an agent)
+  # ca_file: /etc/nabasiem/ca.pem   # Certificates to trust instead of the public ones
+
+notify:                         # Who is told when something needs a person
+  url: ""                       # Incoming webhook of Slack, Mattermost, Teams or Discord. "" = nobody is told
+  min_score: 70                 # Incidents from this score on. Silent agents and server problems are always told
+  approvals: true               # Also when a measure waits for approval
+  names: false                  # true = messages name machines and accounts
+  console: ""                   # Address of the console for links, such as https://siem.example.com:7443
+  # ca_file: /etc/nabasiem/ca.pem   # Certificates to trust instead of the public ones
+  also: []                      # More places. Each has a name and a kind, may have its own min_score, and is tried again by itself
+  # - { name: mail, kind: email, server: "mail.example.com:587", from: siem@example.com, to: [soc@example.com], user: siem, key_file: /etc/nabasiem/mail-password }
+  # - { name: on-call, kind: pagerduty, min_score: 80, key_file: /etc/nabasiem/pagerduty-key }       # Closing an incident ends the call
+  # - { name: tickets, kind: jira, url: "https://example.atlassian.net", project: SEC, issue_type: Task, user: siem@example.com, key_file: /etc/nabasiem/jira-token }   # Without 'user', the token of a Jira Data Center
+  # - { name: cases, kind: thehive, url: "https://thehive.example.com", key_file: /etc/nabasiem/thehive-key }
+  # - { name: second-chat, kind: webhook, key_file: /etc/nabasiem/chat-address }
+
+sign_in:                        # How people get into the console. Machines always use tokens
+  tokens: true                  # false = only through 'oidc'. Better then, or one person could count as two
+  second_factor: optional       # optional = everybody can add codes from a phone app in the console. required = everybody must
+  session_hours: 12             # Then people sign in again
+  # oidc:                       # The sign-in of your company, such as Entra ID, Okta, Google, Keycloak or Authentik.
+  #   issuer: https://login.example.com/realms/main       # Allow this way back there: <url>/auth/back
+  #   client_id: nabasiem
+  #   client_secret_file: /etc/nabasiem/oidc-secret     # chmod 600
+  #   url: https://siem.example.com:7443                  # This console, as people reach it
+  #   roles:                    # Nobody gets in without one of these groups
+  #     - { group: soc-approvers, role: approver, tenant: default }
+  #     - { group: soc, role: analyst, tenant: default }
+  #   groups_claim: groups      # Or realm_access.roles and the like
+  #   name_claim: email         # Nobody may be able to change it alone, because it stands in the audit log
+  #   scopes: openid email profile                        # Some products give groups only with one more here
+  #   require_mfa: false        # true = refuse whoever used no second factor there
+  #   ca_file: /etc/nabasiem/ca.pem
+
+vulnerabilities:                # Compares the software on the machines with public lists of known weaknesses
+  enabled: true                 # Fetches only the lists that your machines need, from osv.dev, cisa.gov and microsoft.com.
+                                # Nothing about your machines is sent, but these sites can see which lists you ask for
+  dir: ""                       # For a server without internet: read them from here. 'nabasiem lists' fills the folder
+  every_hours: 24
+  # ca_file: /etc/nabasiem/ca.pem   # Certificates to trust instead of the public ones
+
+threats:                        # Lists of addresses, domains and files that attackers use
+  lists: []                     # One per line, hosts file, CSV, JSON, MISP or STIX. Mind the terms of each list. Examples:
+  #  - { name: feodo, from: https://feodotracker.abuse.ch/downloads/ipblocklist.csv }
+  #  - { name: drop, from: https://www.spamhaus.org/drop/drop_v4.json, level: medium }
+  #  - { name: own, from: /etc/nabasiem/bad.txt, level: critical }      # A change is noticed within a minute
+  #  - { name: with key, from: "https://lists.example.com/{key}/all.csv", key_file: /etc/nabasiem/key, column: 3 }
+  #    Or key_header: Authorization, when the key belongs into a header. level: high unless you say otherwise
+  ignore: []                    # Never raise an alert for these: [198.51.100.0/24, example.com]
+  every_hours: 6
+  look_back_days: 30            # When a list has something new, stored events of this many days are compared. 0 = none
+  # ca_file: /etc/nabasiem/ca.pem   # Certificates to trust instead of the public ones
+
+reputation:                     # Ask others about files and addresses of an incident. Only fingerprints and public addresses leave, never names
+  ask: []                       # Off. Examples, with the limits of a free account built in:
+  #  - { name: hashlookup, kind: hashlookup }                              # Known harmless files, from CIRCL. Free, no key
+  #  - { name: virustotal, kind: virustotal, key_file: /etc/nabasiem/virustotal-key }   # The free key is not for business use
+  #  - { name: abuseipdb, kind: abuseipdb, key_file: /etc/nabasiem/abuseipdb-key, per_day: 1000, per_minute: 60 }
+  #  - { name: misp, kind: misp, url: "https://misp.example.com", key_file: /etc/nabasiem/misp-key }   # Your own server is asked about domains, too
+  min_score: 40                 # Incidents from this score on
+  keep_days: 7                  # An answer is good for this long
+  # ca_file: /etc/nabasiem/ca.pem   # Certificates to trust instead of the public ones
+
+backup:                         # Copies of all data, made while the server runs. 'nabasiem restore' brings one back
+  dir: ""                       # A folder on another disk or machine. Empty = none are made. They hold logs and secrets: keep them private
+  every_hours: 24
+  keep: 7                       # Older ones are deleted
+  evidence: true                # Also collected evidence. It takes room only once for all backups on one disk
+  # key_file: /etc/nabasiem/backup.key   # Encrypts them. Make it with: nabasiem backup-key FILE. Without the key nobody can
+                                #         open them, you neither: keep a copy of it away from this machine and from the backups
+
+sources: []                     # Cloud services whose logs are fetched. Try one with: nabasiem source NAME. Examples:
+#  - { name: okta, kind: okta, url: https://example.okta.com, key_file: /etc/nabasiem/okta.token }
+#  - { name: github, kind: github, account: orgs/example, key_file: /etc/nabasiem/github.token }     # Needs GitHub Enterprise Cloud
+#  - { name: entra, kind: entra, account: DIRECTORY-ID, client_id: APP-ID, key_file: /etc/nabasiem/entra.secret }
+#    # Rights of the app: AuditLog.Read.All, Directory.Read.All, SecurityAlert.Read.All. Sign-ins need Entra ID P1
+#  - { name: m365, kind: m365, account: DIRECTORY-ID, client_id: APP-ID, key_file: /etc/nabasiem/entra.secret }
+#    # Right of the app: ActivityFeed.Read, from the Office 365 Management APIs
+#  - { name: gcp, kind: gcp, account: projects/example, key_file: /etc/nabasiem/gcp.json }           # Role: Private Logs Viewer
+#  - { name: aws, kind: aws, account: BUCKET-OF-CLOUDTRAIL, region: eu-west-1, key_file: /etc/nabasiem/aws.key }
+#    # Without key_file, the role of the machine at Amazon is used. Rights: s3:ListBucket and s3:GetObject for this bucket only
+#    # For all of them: tenant: default, every_minutes: 5, first_hours: 24, and url or ca_file for an own address
+
+dfir:                           # The forensic module
+  enabled: true                 # false = no agent is ever asked to record, examine or copy anything
+  examine_score: 0              # From this score on, machines are examined in depth unasked. 0 = only when asked
+  days_back: 30                 # How far before the first alert an examination looks
+  yara_dir: ""                  # Folder with YARA rules (*.yar) to look for. Needs agents built with --features yara
+  max_total_gb: 50              # No more evidence is accepted once this much is kept
+  max_tenant_gb: 0              # The same for each tenant. 0 = half of all if there are several
+  keep_days: 0                  # Delete evidence this long after its incident was closed. 0 = keep it
+
+cluster:                        # Several servers with the same data. When one fails, another takes over within seconds.
+                                # Three nodes, or two and a witness. How to begin: docs/CLUSTER.md
+  listen: ""                    # Where the other nodes connect, such as 0.0.0.0:7444. Only they can, with their keys
+  nodes: []                     # The same list on every node. 'nabasiem cluster key' prints the key of a node. Example:
+  #  - { name: siem1, address: "siem1.example.com:7444", key: 5f1c... }
+  #  - { name: siem2, address: "siem2.example.com:7444", key: a02b... }
+  #  - { name: small, address: "small.example.com:7444", key: 77de..., witness: true }   # Votes and keeps the newest events. A small machine is enough
+  timeout_ms: 2000              # Without a word from the leader for this long, the others choose a new one. More for nodes that are far apart
+  # key_file: /etc/nabasiem/node.key   # The secret of this node. Without this line one is made in the data folder

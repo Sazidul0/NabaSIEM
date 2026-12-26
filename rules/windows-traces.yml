@@ -1,0 +1,714 @@
+title: Program Reads The Memory That Holds Windows Passwords
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa101
+status: experimental
+author: NabaSIEM
+description: Passwords and tickets of everybody who is signed in lie in the memory of lsass.exe.
+tags: [attack.credential-access, attack.t1003.001]
+logsource: { product: windows, category: process_access }
+detection:
+  target:
+    TargetImage|endswith: '\lsass.exe'
+  # Rights that allow reading or copying the memory.
+  rights:
+    GrantedAccess: ['0x10', '0x1010', '0x1038', '0x1410', '0x1418', '0x1438', '0x143a', '0x1fffff', '0x1f1fff', '0x1f2fff', '0x1f3fff', '0x1f0fff', '0x40', '0x1440', '0x14c2', '0x810', '0x820', '0x2010', '0x80']
+  # The call came from memory that belongs to no file, or from a library for dumps.
+  stack:
+    CallTrace|contains: ['UNKNOWN(', 'dbghelp.dll', 'dbgcore.dll', 'comsvcs.dll']
+  known:
+    SourceImage|contains: [':\Program Files\', ':\Program Files (x86)\', ':\ProgramData\Microsoft\Windows Defender\', ':\Windows\Sysmon', ':\Windows\System32\MRT.exe', ':\Windows\System32\msiexec.exe', ':\Windows\SysWOW64\msiexec.exe', ':\Windows\System32\wininit.exe', ':\Windows\System32\csrss.exe', ':\Windows\System32\lsass.exe', ':\Windows\System32\wbem\WmiPrvSE.exe', ':\Windows\System32\svchost.exe', ':\Windows\ADWS\', ':\Windows\System32\taskhostw.exe', ':\Windows\System32\Taskmgr.exe', ':\Windows\System32\perfmon.exe', ':\Windows\explorer.exe', ':\Windows\System32\services.exe', ':\Windows\System32\smss.exe', ':\Windows\System32\snmp.exe', ':\Windows\servicing\', ':\Windows\WinSxS\', ':\Windows\SysWOW64\wbem\WmiPrvSE.exe', ':\Windows\System32\WerFault.exe', ':\Windows\System32\werfaultsecure.exe']
+  updater:
+    SourceImage|re: '(?i)\\(?:temp|appdata)\\.*(?:update|setup|install|target)\w*\.exe$'
+    GrantedAccess: ['0x1410', '0x1010']
+  condition: target and ((rights and not known and not updater) or (stack and not known))
+falsepositives: [Other products for protection]
+level: high
+---
+title: Code Put Into Another Windows Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa102
+status: experimental
+author: NabaSIEM
+description: It then runs under the name and with the rights of the other program.
+tags: [attack.defense-evasion, attack.privilege-escalation, attack.t1055, attack.t1055.001]
+logsource: { product: windows, category: create_remote_thread }
+detection:
+  into:
+    TargetImage|endswith: ['\lsass.exe', '\explorer.exe', '\winlogon.exe', '\spoolsv.exe', '\notepad.exe', '\services.exe', '\smss.exe', '\csrss.exe', '\wininit.exe', '\taskhostw.exe', '\dllhost.exe', '\RuntimeBroker.exe', '\sihost.exe', '\calc.exe', '\mspaint.exe', '\conhost.exe']
+  from:
+    SourceImage|re: '(?i)\\(?:powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|winword|excel|powerpnt|outlook|msbuild|installutil|cmstp|wmic|python\w*|java\w?|cmd|mavinject)\.exe$|\\(?:users|temp|programdata|perflogs)\\'
+  loads:
+    StartFunction|startswith: LoadLibrary
+  # The console of a program is told in this way that somebody pressed Ctrl+C.
+  usual:
+    SourceImage|endswith: ['\csrss.exe', '\svchost.exe', '\wininit.exe', '\winlogon.exe', '\services.exe', '\WmiPrvSE.exe', '\smss.exe', '\MsMpEng.exe', '\Sysmon64.exe', '\Sysmon.exe', '\werfault.exe']
+  installed:
+    SourceImage|contains: [':\Program Files\', ':\Program Files (x86)\', ':\ProgramData\Microsoft\Windows Defender\']
+  ctrl:
+    StartFunction: [CtrlRoutine, EtwpNotificationThread, DbgUiRemoteBreakin]
+  condition: ((into and not usual) or from or loads) and not installed and not ctrl and not (loads and usual)
+falsepositives: [Debuggers, and tools for the screen reader]
+level: high
+---
+title: Copy Of Passwords Or Tickets Written To Disk
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa103
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1003, attack.t1558]
+logsource: { product: windows, category: file_event }
+detection:
+  name:
+    TargetFilename|re: '(?i)\\(?:lsass[^\\]*\.(?:dmp|zip|rar|mdmp)|[^\\]*lsass[^\\]*\.dmp|mimilsa\.log|kiwissp\.log|[^\\]+\.kirbi|[^\\]+\.ccache|ntds\.(?:dit|jfm)|nanodump\w*|dumpert\.dmp|andrew\.dmp|coredump\.dmp|sqldmpr\w*\.mdmp|memory\.dmp\.lsass|[^\\]*bloodhound[^\\]*\.(?:zip|json|bin)|\d{14}_(?:bloodhound|users|computers|groups|domains|sessions)\.(?:zip|json)|pwdump\w*|cachedump\w*|wce_\w+|pstgdump\w*|servpw\w*|fgexec\w*|lsremora\w*|test\.pwd)$|\\nxc\\data\\'
+  hive:
+    TargetFilename|re: '(?i)\\(?:sam|security|system)(?:\.(?:save|bak|hiv\w*|sav|dmp|reg|copy|old|zip|txt)|_?\w{0,6}\.save)$|\\(?:users\\[^\\]+(?:\\(?:desktop|downloads|documents))?|users\\public|temp|programdata|perflogs|wwwroot)\\(?:sam|security|system)$|^[a-z]:\\(?:sam|security|system)$|^[a-z]:\\[0-9a-f-]{36}\\ntuser\.dat$'
+  usual:
+    TargetFilename|contains: ['\Windows\NTDS\', '\Windows\System32\config\', '\Windows\WinSxS\', '\Windows\SoftwareDistribution\', '\$WINDOWS.~BT\', '\Windows\ADAM\', '\Windows\System32\ntds.', '\Windows\Prefetch\', '\Windows\servicing\']
+  condition: (name or hive) and not usual
+level: high
+---
+title: Script Host Or Office Wrote Something That Can Be Started
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa104
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.command-and-control, attack.t1105, attack.t1204.002]
+logsource: { product: windows, category: file_event }
+detection:
+  who:
+    Image|endswith: ['\WINWORD.EXE', '\EXCEL.EXE', '\POWERPNT.EXE', '\MSPUB.EXE', '\ONENOTE.EXE', '\EQNEDT32.EXE', '\MSACCESS.EXE', '\AcroRd32.exe', '\mshta.exe', '\wscript.exe', '\cscript.exe', '\certutil.exe', '\bitsadmin.exe', '\regsvr32.exe', '\rundll32.exe', '\cmstp.exe', '\wmic.exe', '\msbuild.exe', '\installutil.exe', '\eqnedt32.exe', '\certoc.exe', '\desktopimgdownldr.exe', '\finger.exe', '\hh.exe', '\esentutl.exe', '\certreq.exe', '\forfiles.exe', '\msdt.exe', '\sdiagnhost.exe', '\calc.exe', '\notepad.exe', '\winlogon.exe', '\lsass.exe', '\spoolsv.exe', '\dllhost.exe']
+  what:
+    TargetFilename|re: '(?i)\.(?:exe|dll|ps1|bat|cmd|vbs|vbe|js|jse|hta|scr|com|pif|wsf|sct|lnk|cpl|ocx|sys|msi|iso)$'
+  usual:
+    TargetFilename|contains: ['\spool\drivers\', '\Windows\assembly\', '\Windows\WinSxS\', '\Windows\Installer\', '\Microsoft\Office\Recent\', '\Microsoft\Windows\Recent\', '__PSScriptPolicyTest', '\Windows\System32\DriverStore\', '\PrintQueueCreate', '\Windows\Temp\TfsStore\', '\Microsoft\Windows\WER\', '\Microsoft\Office\']
+  drivers:
+    Image|endswith: ['\rundll32.exe', '\dllhost.exe', '\spoolsv.exe', '\msbuild.exe']
+    TargetFilename|contains: ['\Windows\System32\', '\Windows\SysWOW64\', '\Program Files']
+  condition: who and what and not usual and not drivers
+falsepositives: [Scripts that install software]
+level: medium
+---
+title: PowerShell Or Explorer Wrote A Program Or Library
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa105
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.t1105, attack.t1059.001]
+logsource: { product: windows, category: file_event }
+detection:
+  who:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\powershell_ise.exe']
+  what:
+    TargetFilename|re: '(?i)\\(?:users|temp|programdata|perflogs|windows\\(?:temp|tasks|system32|syswow64))\\.*\.(?:exe|dll|sys|scr|bat|cmd|vbs|js|hta|com|pif)$'
+  # Made on the way by Add-Type and by the test whether scripts may run.
+  usual:
+    TargetFilename|re: '(?i)__PSScriptPolicyTest|\\temp\\\w{8}(?:\\\w{8})?\.dll$|\\WindowsPowerShell\\Modules\\|\\PackageManagement\\|\\temp\\[0-9a-f]{8}-[0-9a-f-]{27}\\\w+\.(?:dll|exe)$|\\chocolatey\\|\\nuget\\|\\\.vscode\\'
+  # The window of files does this when a program makes it do its work.
+  explorer:
+    Image|endswith: '\explorer.exe'
+    TargetFilename|re: '(?i)\\appdata\\local\\temp\\[^\\]+\.(?:exe|dll)$'
+  condition: (who and what and not usual) or explorer
+falsepositives: [Scripts that install software]
+level: medium
+---
+title: Something New Starts When A Person Signs In
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa106
+status: experimental
+author: NabaSIEM
+description: A file in the start folder, in the start folder of Office, or a profile of PowerShell.
+tags: [attack.persistence, attack.t1547.001, attack.t1137, attack.t1546.013]
+logsource: { product: windows, category: file_event }
+detection:
+  place:
+    TargetFilename|re: '(?i)\\Start Menu\\Programs\\Start\s?up\\[^\\]+\.\w+$|\\Microsoft\\(?:Word\\Startup|Excel\\XLSTART|AddIns|Outlook\\VbaProject\.OTM)|\\Office\d*\\(?:XLSTART|STARTUP)\\|\\(?:Microsoft\.PowerShell(?:ISE)?_|\\)?profile\.ps1$|\\apppatch\\(?:custom\\)?(?:custom64\\)?\{?[0-9a-f-]*\}?\.sdb$'
+  usual:
+    TargetFilename|endswith: ['.ini', '.tmp']
+  condition: place and not usual
+falsepositives: [Installers]
+level: medium
+---
+title: Library Placed Where Windows Looks For It
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa107
+status: experimental
+author: NabaSIEM
+description: Windows looks for these files and does not bring them. Whoever places one gets the rights of the program that loads it.
+tags: [attack.persistence, attack.privilege-escalation, attack.defense-evasion, attack.t1574.001, attack.t1574.002]
+logsource: { product: windows, category: file_event }
+detection:
+  missing:
+    TargetFilename|re: '(?i)\\Windows\\(?:System32|SysWOW64)\\(?:wbem\\)?(?:wlbsctrl|wbemcomn|tsmsisrv|tsvipsrv|edgegdi|oci|ualapi|cdpsgshims|fxsst|phoneinfo|windowscoredeviceinfo|wow64log|shellchromeapi|wptsextensions|sprintcsp|npcf_x64|diagtrack_win|bthmtpenum|axeonoffhelper)\.dll$'
+  tree:
+    TargetFilename|re: '(?i)\.exe\.local\\|\\Windows\\(?:System32\\)?(?:sysprep|migwiz|oobe|ehome|setup)\\(?:cryptbase|cryptsp|shcore|actionqueue|rpcrtremote|dwmapi|uxtheme|wdscore|unattend|ntwdblib|dbgcore|dbghelp|version|slc)\.dll$|\\System32\\(?:ntwdblib|ntmarta)\.dll$|\\Windows\s\\'
+  printers:
+    TargetFilename|re: '(?i)\\spool\\drivers\\(?:x64|w32x86)\\(?:3|4)\\(?:old\\|new\\)?[^\\]+\.dll$'
+    Image|contains: ['\Users\', '\Temp\', '\powershell.exe', '\cmd.exe', '\rundll32.exe', '\python']
+  service:
+    Image|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\poqexec.exe', '\MsiExec.exe']
+  condition: (missing or tree or printers) and not service
+level: high
+---
+title: Tool For Remote Control Or Scanning Seen
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa108
+status: experimental
+author: NabaSIEM
+description: Many companies use such programs. Intruders bring them along, because nothing warns about them.
+tags: [attack.command-and-control, attack.t1219, attack.discovery, attack.t1046]
+logsource: { product: windows }
+detection:
+  file:
+    TargetFilename|re: '(?i)\\(?:anydesk|teamviewer|gotoopener|gotomypc|logmein|ammyy|rustdesk|ultraviewer|screenconnect|connectwisecontrol|atera|splashtop|meshagent|netsupport|radmin|remoteutilities|supremo|dwagent|zohoassist|simplehelp|tacticalrmm|level-windows|action1|parsec|advanced[_ ]?(?:ip|port)[_ ]?scanner|softperfect|netscan|angryip|psexec(?:64|svc)?|paexec|remcomsvc|csexecsvc|xmrig|processhacker|systeminformer|pchunter|gmer|iobitunlocker|advancedrun|procdump|g2ax_|g2mcomm)[^\\]*\.(?:exe|dll|msi|key|conf|ini|sys)$|\\(?:anydesk|teamviewer|rustdesk|advanced (?:ip|port) scanner)[^\\]*\\'
+    naba.category: file_event
+  image:
+    Image|re: '(?i)\\(?:anydesk|teamviewer\w*|gotoopener|g2comm|logmein\w*|aa_v3|rustdesk|ultraviewer\w*|screenconnect[^\\]*|ateraagent|splashtop\w*|meshagent\w*|client32|radmin\w*|rutserv|supremo\w*|dwagent|advanced_(?:ip|port)_scanner\w*|netscan|xmrig|processhacker|systeminformer|pchunter\w*|gmer|advancedrun)\.exe$'
+    naba.category: process_creation
+  lookup:
+    QueryName|re: '(?i)(?:^|\.)(?:anydesk\.com|teamviewer\.com|logmein\.com|gotoassist\.com|gotomypc\.com|rustdesk\.com|ultraviewer\.net|screenconnect\.com|atera\.com|splashtop\.com|meshcentral\.com|ammyy\.com|remoteutilities\.com|dwservice\.net|supremocontrol\.com|parsec\.app|action1\.com|getgo\.com|simple-help\.com|netsupportsoftware\.com|remotepc\.com|zohoassist\.\w+)$'
+  condition: file or image or lookup
+falsepositives: [Your own support team]
+level: low
+---
+title: Pipe Of A Known Attack Tool
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa109
+status: experimental
+author: NabaSIEM
+description: Programs talk to each other through named pipes, and some tools never change the name.
+tags: [attack.command-and-control, attack.lateral-movement, attack.t1570, attack.t1021.002, attack.t1559]
+logsource: { product: windows, category: pipe_created }
+detection:
+  name:
+    PipeName|re: '(?i)\\(?:PSEXESVC|psexec|paexec|remcom|RemCom_\w+|csexec\w*|msagent_\w+|postex_\w+|status_[0-9a-f]+|MSSE-\d+-server|mojo\.5688\.8052\.\d+|DserNamePipe\w*|srvsvc_\w+|wkssvc_\w+|ntsvcs_\w+|scerpc_\w+|lsadump\w*|cachedump\w*|wceservicepipe|isapi_http|isapi_dg|isapi_dg2|sdlrpc|ahexec|winsession|lsassw|46a676ab7f179e511e30dd2dc41bd388|9f81f59bc58452127884ce513865ed20|e710f28d59aa529d6792ca6ff0ca1b34|rpchlp_3|NamePipe_MoreWindows|pcheap_reuse|gruntsvc|583da945-62af-10e8-4902-a8f205c72b2e|bizkaz|atctl|userpipe|iehelper|sdlrpc|comnap|kekeo\w*|tsssp|svcctl_\w+|roguepotato|\w+\\pipe\\(?:srvsvc|spoolss|epmapper|efsrpc|lsarpc)|REDSUN\w*)'
+  # A second name in front of the real one leads a part of Windows to the wrong place.
+  trick:
+    PipeName|re: '(?i)^\\[^\\]+\\(?:pipe\\)?(?:srvsvc|spoolss|epmapper|efsrpc|lsarpc)$'
+  # What psexec makes under any name.
+  streams:
+    PipeName|re: '(?i)-(?:stdin|stdout|stderr)$'
+  condition: name or trick or streams
+falsepositives: [Administrators with psexec]
+level: high
+---
+title: Driver From An Odd Place Or With A Known Hole Loaded
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa110
+status: experimental
+author: NabaSIEM
+description: Intruders bring an old driver with a hole along to end the protection from inside the kernel.
+tags: [attack.privilege-escalation, attack.defense-evasion, attack.t1068, attack.t1543.003, attack.t1014]
+logsource: { product: windows, category: driver_load }
+detection:
+  place:
+    ImageLoaded|contains: ['\Temp\', '\Users\', '\ProgramData\', '\PerfLogs\', '\$Recycle.Bin\', '\Downloads\']
+  name:
+    ImageLoaded|re: '(?i)\\(?:rtcore(?:32|64)|gdrv\w*|dbutil_2_3|dbutildrv2|mhyprot\w*|capcom|winring0\w*|iqvw64e?|asrdrv\w*|asio(?:32|64)?|procexp(?:152)?|kprocesshacker|truesight|zamguard64|zam64|viragt64|aswarpot|rentdrv2|bs_def64|glckio2|ene|msio64|nvflash\w*|physmem\w*|cpuz\w*|hw(?:64|io)\w*|mimidrv|poortry|stonestop|terminator|edrsandblast\w*|echo_driver|sysdiag|wsftprm|kavservice)\.sys$'
+  defender:
+    ImageLoaded|contains: ['\ProgramData\Microsoft\Windows Defender\', '\Program Files\']
+  condition: (place or name) and not defender
+falsepositives: [Tools that measure temperatures or change clock rates bring some of these]
+level: high
+---
+title: Safety Setting Of Windows Weakened
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa111
+status: experimental
+author: NabaSIEM
+description: Afterwards passwords can be read from memory, scripts leave no record, protection is off, or an account no longer shows.
+tags: [attack.defense-evasion, attack.t1112, attack.t1562.001, attack.t1564.002, attack.t1556]
+logsource: { product: windows, category: registry_set }
+detection:
+  on:
+    TargetObject|re: '(?i)\\(?:UseLogonCredential|DisableRestrictedAdmin|LocalAccountTokenFilterPolicy|DisableAntiSpyware|DisableAntiVirus|DisableRealtimeMonitoring|DisableBehaviorMonitoring|DisableIOAVProtection|DisableOnAccessProtection|DisableScanOnRealtimeEnable|DisableBlockAtFirstSeen|DisableScriptScanning|DisableEnhancedNotifications|AntiVirusDisableNotify|FirewallDisableNotify|UpdatesDisableNotify|AntiVirusOverride|FirewallOverride|DisableTaskMgr|DisableRegistryTools|DisableCMD|NoRun|HideFastUserSwitching|DisallowRun|AccessVBOM|fAllowUnsolicited|DisableSecuritySettings|DisableNotifications)$'
+    Details|re: '(?i)0x0*1\)|^1$|0x00000002'
+  off:
+    TargetObject|re: '(?i)\\(?:EnableLUA|ConsentPromptBehaviorAdmin|PromptOnSecureDesktop|AmsiEnable|EnableScriptBlockLogging|EnableModuleLogging|EnableTranscripting|EnableInvocationHeader|EnableVirtualizationBasedSecurity|HypervisorEnforcedCodeIntegrity\\Enabled|LsaCfgFlags|RunAsPPL|TamperProtection|EnableFirewall|EnableSmartScreen|SubmitSamplesConsent|MpEnablePus|UACDisableNotify|SmartScreenEnabled|EnableNetworkProtection|EnableControlledFolderAccess)$|\\Autologger\\[^\\]+(?:\\[^\\]+)?\\(?:Start|Enabled)$|\\WINEVT\\Channels\\[^\\]+\\Enabled$'
+    Details|re: '(?i)0x0+\)|^0$|^off$'
+  hidden:
+    TargetObject|contains: '\Winlogon\SpecialAccounts\UserList\'
+  exclusion:
+    TargetObject|contains: ['\Windows Defender\Exclusions\', '\Defender\Exclusions\']
+  macros:
+    TargetObject|endswith: '\Security\VBAWarnings'
+    Details|contains: '0x00000001'
+  policy:
+    TargetObject|endswith: '\ExecutionPolicy'
+    Details: [Bypass, Unrestricted]
+  # Windows and its set-up write the usual values themselves.
+  usual:
+    Image|endswith: ['\TiWorker.exe', '\MsMpEng.exe', '\TrustedInstaller.exe', '\wevtutil.exe', '\SecurityHealthService.exe', '\oobe\msoobe.exe', '\DismHost.exe', '\smartscreen.exe']
+  setup:
+    Image|endswith: ['\svchost.exe', '\services.exe', '\SearchIndexer.exe', '\mscorsvw.exe', '\System', '\spoolsv.exe']
+    TargetObject|contains: ['\Channels\', '\Autologger\', '\EnableFirewall', '\DisableNotifications']
+  condition: (on or off or hidden or exclusion or macros or policy) and not usual and not setup
+falsepositives: [Group policies and set-up scripts]
+level: high
+---
+title: Remote Desktop Of Windows Opened Or Moved
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa112
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.persistence, attack.t1021.001, attack.t1112]
+logsource: { product: windows, category: registry_set }
+detection:
+  open:
+    TargetObject|endswith: ['\fDenyTSConnections', '\UserAuthentication', '\fSingleSessionPerUser']
+    Details|contains: '0x00000000'
+  shadow:
+    TargetObject|endswith: ['\Shadow', '\fAllowToGetHelp', '\fAllowFullControl', '\InitialProgram', '\ServiceDll']
+    TargetObject|contains: ['\Terminal Services\', '\Terminal Server\', '\TermService\', '\Remote Assistance\']
+    EventType: SetValue
+  port:
+    TargetObject|endswith: '\RDP-Tcp\PortNumber'
+  usual_port:
+    Details|contains: '0x00000d3d'
+  usual:
+    Image|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\services.exe']
+  condition: (open or shadow or (port and not usual_port)) and not usual
+falsepositives: [Administrators who switch on remote desktop]
+level: medium
+---
+title: Something Is Started In Place Of A Windows Program
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa113
+status: experimental
+author: NabaSIEM
+description: One value in the registry makes Windows start, or load, something else with every sign-in or together with another program.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1546.012, attack.t1547.004, attack.t1546.010, attack.t1547.005, attack.t1037.001, attack.t1546.008, attack.t1546.007, attack.t1547.010]
+logsource: { product: windows, category: registry_set }
+detection:
+  place:
+    TargetObject|re: '(?i)\\Image File Execution Options\\[^\\]+\\(?:Debugger|VerifierDlls)$|\\SilentProcessExit\\[^\\]+\\(?:MonitorProcess|ReportingMode)$|\\Environment\\UserInitMprLogonScript$|\\Command Processor\\AutoRun$|\\Control\\Lsa\\(?:Security Packages|Authentication Packages|Notification Packages|OSConfig\\Security Packages)$|\\Session Manager\\(?:BootExecute|AppCertDlls\\.+|SetupExecute|PendingFileRenameOperations_x)$|\\NetSh\\[^\\]+$|\\Print\\Monitors\\[^\\]+\\Driver$|\\Print\\Providers\\[^\\]+\\Name$|\\W32Time\\TimeProviders\\[^\\]+\\DllName$|\\AMSI\\Providers\\|\\WinSock2\\Parameters\\AutodialDLL$|\\GroupPolicy\\PendingGPOs\\|\\UILanguageOnly_x|\\PowerShell\\1\\PowerShellEngine\\NetFrameworkV4IsInstalled_x|\\Windows Load$|\\CurrentVersion\\Windows\\(?:Load|Run)$|\\Winlogon\\(?:Notify\\.+|GinaDLL|VmApplet|Taskman|AppSetup|mpnotify)$|\\Netlogon\\Parameters\\.*DLL|\\ScreenSaver?_x|\\Control Panel\\Desktop\\SCRNSAVE\.EXE$|\\InstalledSDB\\|\\AppCompatFlags\\Custom\\|\\Active Setup\\Installed Components\\[^\\]+\\StubPath$|\\DbgManagedDebugger$|\\AeDebug\\Debugger$|\\Terminal Server\\Wds\\rdpwd\\StartupPrograms$|\\Hangs\\Debugger$|\\ContextMenuHandlers_x|\\Policies\\System\\Shell$|\\Explorer\\ShellServiceObjectDelayLoad\\'
+  logon:
+    TargetObject|re: '(?i)\\Winlogon\\(?:Shell|Userinit)$'
+  logon_usual:
+    Details|re: '(?i)^(?:explorer\.exe|(?:c:\\windows\\system32\\)?userinit\.exe,?|sihost\.exe|\(empty\))\s*$'
+  init:
+    TargetObject|endswith: '\AppInit_DLLs'
+    Details|re: '\w'
+  init_usual:
+    Details: '(Empty)'
+  usual:
+    Image|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\spoolsv.exe', '\ie4uinit.exe', '\poqexec.exe', '\MsMpEng.exe', '\unregmp2.exe']
+  # Browsers and .NET bring these with every update.
+  updates:
+    Details|contains: ['\Google\Chrome\', '\Microsoft\Edge', '\Windows\System32\Rundll32.exe" "C:\Windows\System32\mscories.dll"', 'mscories.dll', '\Windows\system32\unregmp2.exe', '\BraveSoftware\', 'ie4uinit']
+  condition: ((place and not updates) or (logon and not logon_usual) or (init and not init_usual)) and not usual
+falsepositives: [Printer and driver software]
+level: high
+---
+title: Autostart Leads To A Script Or A Folder Of Users
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa114
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1547.001, attack.t1543.003]
+logsource: { product: windows, category: registry_set }
+detection:
+  run:
+    TargetObject|re: '(?i)\\CurrentVersion\\(?:Policies\\Explorer\\)?(?:Run|RunOnce|RunOnceEx|RunServices)(?:\\|$)|\\Explorer\\(?:User )?Shell Folders\\(?:Common )?Startup$'
+  service:
+    TargetObject|re: '(?i)\\Services\\[^\\]+\\(?:ImagePath|Parameters\\ServiceDll|FailureCommand)$'
+  what:
+    Details|re: '(?i)\b(?:powershell|pwsh|mshta|wscript|cscript|rundll32|regsvr32|bitsadmin|certutil|cmd(?:\.exe)?\s*/|comspec)\b|\\(?:temp|public|perflogs|\$recycle\.bin|downloads|fonts)\\|%(?:temp|tmp|public)%|\\programdata\\[^\\]+\.\w{3}\b|https?:|\.(?:vbs|vbe|js|jse|ps1|bat|cmd|hta|sct|scr|pif|com)[\x22\x27]?(?:\s|$)|\\127\.0\.0\.1\\|ADMIN\$'
+  service_place:
+    Details|contains: ['\Users\', '\Temp\', '\PerfLogs\']
+  profile:
+    Details|re: '(?i)^[\x22\x27]?[a-z]:\\users\\[^\\]+\\[^\\]+\.exe'
+  hidden:
+    TargetObject|re: '(?i)\\CurrentVersion\\Run\\(?:\(Default\))?$'
+  usual:
+    Details|re: '(?i)\\(?:OneDrive|Teams|Update)\\|\\Dropbox|rundll32\.exe\s+c:\\windows\\system32\\(?:iernonce|advpack|setupapi)|\\Microsoft\\Windows Defender\\|_iu14D2N\.tmp|cmd(?:\.exe)?\s+/q\s+/c\s+(?:rmdir|del)\s|wextract_cleanup|\\Package Cache\\|unregmp2|DelNodeRunDLL32'
+  condition: ((run or service) and (what or profile) or (service and service_place) or hidden) and not usual
+falsepositives: [Programs that a person installed for themselves]
+level: medium
+---
+title: Value In The Registry Leads Around The Question For Rights
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa115
+status: experimental
+author: NabaSIEM
+description: Programs with the rights of an administrator look here for what to start, and any person may write it.
+tags: [attack.privilege-escalation, attack.defense-evasion, attack.t1548.002, attack.t1546.015]
+logsource: { product: windows, category: registry_set }
+detection:
+  place:
+    TargetObject|re: '(?i)^(?:HKU|HKEY_USERS|HKCU|HKEY_CURRENT_USER)\\.*(?:\\(?:ms-settings|mscfile|exefile|Folder|AppX82a6gwre4fdg3bt635tn5ctqjf8msdd2|Launcher\.SystemSettings)\\shell\\(?:open|runas)\\command\\|\\App Paths\\(?:control|sdclt|fodhelper|eventvwr|mmc|cmd|powershell|msconfig|taskmgr)\.exe\\|\\Environment\\(?:windir|systemroot|COR_PROFILER\w*|COR_ENABLE_PROFILING|CORECLR_PROFILER\w*)$|\\Volatile Environment\\SYSTEMROOT|\\TreatAs\\)|\\shell\\open\\command\\DelegateExecute$'
+  # A part of a program that lies in a user's folder and is loaded by others.
+  com:
+    TargetObject|re: '(?i)\\CLSID\\\{[^}]+\}\\(?:InprocServer32|LocalServer32|ScriptletURL)\\'
+    Details|re: '(?i)\\(?:temp|public|downloads|desktop|perflogs)\\|scrobj\.dll|\.(?:sct|ps1|js|vbs)\b|powershell|mshta|cmd(?:\.exe)?\s*/'
+  link:
+    TargetObject|endswith: '\SymbolicLinkValue'
+  # Windows links keys of its own, and registers its own apps.
+  start:
+    Image|endswith: ['\smss.exe', '\csrss.exe', '\spoolsv.exe']
+  store:
+    Image|endswith: '\svchost.exe'
+    TargetObject|contains: ['_Classes\AppX', '\SymbolicLinkValue']
+  condition: (place or com or link) and not start and not store
+falsepositives: [Programs that a person installed for themselves]
+level: high
+---
+title: Command Runs When Something Happens In Windows
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa116
+status: experimental
+author: NabaSIEM
+description: Kept in the database of WMI, where nearly nobody looks, and started by Windows itself.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1546.003]
+logsource: { product: windows }
+detection:
+  sysmon:
+    naba.category: wmi_event
+    EventID: 20
+  sysmon_filter:
+    naba.category: wmi_event
+    EventID: [19, 21]
+  log:
+    Channel: Microsoft-Windows-WMI-Activity/Operational
+    EventID: 5861
+  usual:
+    - Name|contains: 'SCM Event Log Consumer'
+    - Consumer|contains: 'SCM Event Log Consumer'
+    - Name|contains: 'SCM Event Log Filter'
+    - PossibleCause|contains: 'SCM Event Log Consumer'
+    - CONSUMER|contains: 'SCM Event Log Consumer'
+  script:
+    ScriptBlockText|re: '(?i)CommandLineEventConsumer|ActiveScriptEventConsumer|__EventFilter|__FilterToConsumerBinding|Register-WmiEvent'
+  condition: ((sysmon or sysmon_filter or log) and not usual) or script
+falsepositives: [Management software]
+level: high
+---
+title: Library Loaded By A Program That Has No Use For It
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa117
+status: experimental
+author: NabaSIEM
+description: For example PowerShell inside of another program, or a library from a folder of users in a part of Windows.
+tags: [attack.defense-evasion, attack.execution, attack.t1055, attack.t1574.002, attack.t1059.001, attack.t1129]
+logsource: { product: windows, category: image_load }
+detection:
+  shell:
+    ImageLoaded|endswith: ['\System.Management.Automation.dll', '\System.Management.Automation.ni.dll']
+  shell_from:
+    Image|re: '(?i)\\(?:users|temp|programdata|perflogs)\\|\\(?:rundll32|regsvr32|notepad|calc|mshta|wscript|cscript|installutil|msbuild|regasm|regsvcs|cmstp|winword|excel|powerpnt|explorer|spoolsv|lsass|winlogon|conhost|dllhost|svchost|cmd|wmic)\.exe$'
+  office:
+    Image|endswith: ['\WINWORD.EXE', '\EXCEL.EXE', '\POWERPNT.EXE', '\MSPUB.EXE', '\ONENOTE.EXE']
+    ImageLoaded|endswith: ['\taskschd.dll', '\wbemdisp.dll', '\wshom.ocx', '\scrrun.dll', '\vbscript.dll', '\jscript9.dll', '\jscript.dll']
+  # Unsigned, from where anybody may write, into something that belongs to Windows.
+  inside:
+    Image|contains: [':\Windows\System32\', ':\Windows\SysWOW64\', ':\Windows\explorer.exe']
+    ImageLoaded|contains: ['\Users\', '\Temp\', '\ProgramData\', '\PerfLogs\', '\$Recycle.Bin\', '\Downloads\']
+    Signed: 'false'
+  # Read for its picture and version, not run.
+  icon:
+    ImageLoaded|endswith: ['.exe', '.tmp']
+  # Part of Windows, but it lost its signature.
+  known:
+    ImageLoaded|endswith: '\System32\Sens.dll'
+  network:
+    Image|contains: ':\Windows\'
+    ImageLoaded|startswith: '\\\\'
+  password_keeper:
+    Image|endswith: '\lsass.exe'
+    Signed: 'false'
+  replaced:
+    ImageLoaded|re: '(?i):\\Windows\\(?:System32|SysWOW64)\\(?:[^\\]+\\)?[^\\]+\.dll$'
+    Image|contains: ':\Windows\'
+    Signed: 'false'
+    SignatureStatus: [Unavailable, Expired, Invalid]
+  script:
+    Image|endswith: ['\wscript.exe', '\cscript.exe', '\mshta.exe', '\regsvr32.exe', '\msxsl.exe']
+    ImageLoaded|endswith: ['\clr.dll', '\mscoree.dll', '\mscorlib.ni.dll', '\jscript9.dll']
+  dump:
+    ImageLoaded|endswith: '\dbgcore.dll'
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\rundll32.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\regsvr32.exe', '\winword.exe', '\excel.exe', '\cmd.exe', '\notepad.exe']
+  net:
+    ImageLoaded|contains: ['\Windows\assembly\', '\Microsoft.NET\', '\Windows Defender\', '\DriverStore\']
+  condition: (shell and shell_from) or office or ((inside or replaced) and not net and not icon and not known) or script or dump or network or password_keeper
+falsepositives: [Drivers and add-ons without a signature]
+level: medium
+---
+title: PowerShell Script Does What Attack Tools Do
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa118
+status: experimental
+author: NabaSIEM
+description: It calls into the core of Windows, loads code from memory, or switches off what looks at scripts.
+tags: [attack.execution, attack.defense-evasion, attack.credential-access, attack.t1059.001, attack.t1562.001, attack.t1620, attack.t1055]
+logsource: { product: windows }
+detection:
+  script:
+    ScriptBlockText|re: &attack
+      - '(?i)\b(?:VirtualAlloc(?:Ex)?|RtlCreateUserThread|Nt(?:Unm|M)apViewOfSection|NtQueueApcThread|SetThreadContext|VirtualProtect|CreateRemoteThread|CreateThread|WriteProcessMemory|ReadProcessMemory|NtCreateThreadEx|QueueUserAPC|MiniDumpWriteDump|OpenProcessToken|DuplicateTokenEx|AdjustTokenPrivileges|CreateProcessWithToken\w*|ImpersonateLoggedOnUser|LsaCallAuthenticationPackage|SetWindowsHookEx|GetAsyncKeyState|GetKeyboardState|CryptUnprotectData|EtwEventWrite|AmsiScanBuffer)\b'
+      - '(?i)amsi(?:InitFailed|Utils|Context|Session)|\[Ref\]\.Assembly\.GetType|System\.Management\.Automation\.(?:Tracing|Amsi)|cachedGroupPolicySettings'
+      - '(?is)\[(?:System\.)?Reflection\.Assembly\]::Load\s*\(|\[AppDomain\]::CurrentDomain\.DefineDynamicAssembly|Marshal\]::(?:Copy|GetDelegateForFunctionPointer)'
+      - '(?i)\b(?:Invoke-(?:Mimikatz|Kerberoast|ASREPRoast|BloodHound|PowerShellTcp|ReflectivePEInjection|Shellcode|TokenManipulation|DCSync|DllInjection|PSInject|SMBExec|WMIExec|TheHash|CredentialInjection|NinjaCopy|Inveigh|Rubeus|PrivescAudit|AllChecks|UserHunter|ShareFinder|EnumerateLocalAdmin|Portscan|EternalBlue|Phant0m|Obfuscation|WCMDump|Seatbelt|SharpHound\w*|PetitPotam|Zerologon|LsassMinidump|VaultCmd|GPPPassword)|Get-(?:GPPPassword|Keystrokes|TimedScreenshot|VaultCredential|LSASecret|PassHashes|ADReplAccount|SPNTicket|UnattendedInstallFile|ServiceUnquoted|ModifiableService\w*|DomainSPNTicket|KeePass\w+)|Out-Minidump|New-ElevatedPersistenceOption|Install-ServiceBinary|Write-HijackDll|Set-MacAttribute|Add-Persistence|DSInternals|Find-(?:LocalAdminAccess|InterestingFile|DomainUserLocation|ADSIUser))\b'
+      - '(?i)KerberosRequestorSecurityToken|DoesNotRequirePreAuth|userAccountControl:1\.2\.840\.113556\.1\.4\.803:=(?:4194304|524288)|useraccountcontrol\s+-band\s+4194304|servicePrincipalName=\*|TrustedForDelegation\s*-eq'
+      - '(?is)IO\.Compression\.(?:Deflate|GZip)Stream.*FromBase64String|FromBase64String.*(?:IO\.Compression|Invoke-Expression|\biex\b)|\biex\b.*FromBase64String'
+      - '(?is)Net\.Sockets\.TCPClient\(.*GetStream|Net\.Sockets\.TcpListener.*AcceptTcpClient'
+      - '(?is)promptforcredential.*(?:validatecredentials|networkcredential|webclient|invoke-webrequest)|validatecredentials\(.*promptforcredential'
+      - '(?is)Win32_ShadowCopy.*(?:Delete|Remove)|(?:Remove-WmiObject|Remove-CimInstance|Delete\(\)).*shadowcopy'
+      - '(?i)\\{0,2}GLOBALROOT\\Device\\HarddiskVolumeShadowCopy|\.LoadFromRemoteSources|System\.EnterpriseServices\.Internal\.Publish'
+  command:
+    CommandLine|re: *attack
+  # Modules of Microsoft that Windows brings.
+  usual:
+    Path|contains: ['\Windows\System32\WindowsPowerShell\v1.0\Modules\', '\Program Files\WindowsPowerShell\Modules\', '\Microsoft\Windows Defender Advanced Threat Protection\', '\PowerShell\7\Modules\']
+  condition: (script or command) and not usual
+falsepositives: [Scripts of security teams]
+level: high
+---
+title: PowerShell Hides What It Does
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa119
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.execution, attack.t1027, attack.t1027.010, attack.t1059.001, attack.t1564.003]
+logsource: { product: windows }
+detection:
+  # Words cut in pieces and put together again.
+  text:
+    ScriptBlockText|re: &hides
+      - '(?i)(?:\[char\]\s*\(?(?:0x)?\w+\)?\s*\+?\s*){4}|(?:[\x22\x27]\s*\+\s*[\x22\x27][^\x22\x27]{1,6}){5}|\x60\w\x60\w.*\x60\w|(?:\{\d+\}){4,}[\x22\x27]\s*-f\s|-join\s*\(?\s*[\x22\x27(]?.*-split|\[(?:array|string)\]::(?:reverse|join)\(.*\[(?:convert|char)|\$(?:env:comspec|shellid|pshome|verbosepreference\.tostring)[^;]{0,12}\[\d+[,\]].*(?:-join|\+)|(?:\.|&)\s*\(\s*\$\w+\[\d+\]\s*\+'
+      - '(?i)gcm\s+\*|get-command\s+\*?\w{1,3}\*|\(\s*(?:gal|get-alias)\s+\w*\*|\.ExportedCommands\.Values|\[char\]0x202e|\.invoke(?:command|script)?\(.*\[char\]'
+      - '(?i)\[(?:system\.)?text\.encoding\]::(?:utf8|unicode|ascii|utf7)\.getstring\(\s*(?:\(?\s*\[(?:system\.)?convert\]|\$\w+|@\()'
+  line:
+    CommandLine|re: *hides
+  window:
+    CommandLine|re: '(?i)\b(?:powershell|pwsh)(?:\.exe)?\b.*\s[-/]w\w*\s+(?:h\w*|1)\b'
+  window_with:
+    CommandLine|re: '(?i)\s[-/](?:nop\w*|ep|ex\w*)\b.*\b(?:bypass|unrestricted)\b|https?:|\biex\b'
+  usual:
+    Path|contains: ['\Windows\System32\WindowsPowerShell\v1.0\Modules\', '\Program Files\WindowsPowerShell\Modules\', '\PowerShell\7\Modules\', '\Microsoft\Windows Defender Advanced Threat Protection\']
+  condition: (text or line or (window and window_with)) and not usual
+falsepositives: [Installers and management software]
+level: medium
+---
+title: PowerShell Script Fetches Something From The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa120
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.exfiltration, attack.t1105, attack.t1048, attack.t1071.001]
+logsource: { product: windows, category: ps_script }
+detection:
+  text:
+    ScriptBlockText|re:
+      - '(?is)(?:net\.webclient|msxml2\.(?:server)?xmlhttp|winhttp\.winhttprequest|system\.net\.http\.httpclient|webrequest\]::create|\bcurl\b|\bwget\b).*(?:https?:|download|\.open\()|\b(?:invoke-webrequest|invoke-restmethod|iwr|irm|start-bitstransfer)\s+[-$\x22\x27\w]'
+      - '(?i)\bsend-mailmessage\s.*-attachments|new-object\s.*net\.mail\.smtpclient'
+  usual:
+    Path|contains: ['\Windows\System32\WindowsPowerShell\v1.0\Modules\', '\Program Files\WindowsPowerShell\Modules\', '\PowerShell\7\Modules\', '\Microsoft\Windows Defender Advanced Threat Protection\']
+  module:
+    ScriptBlockText|contains: ['Microsoft Corporation. All rights reserved', '# Copyright (c) Microsoft', 'SIG # Begin signature block']
+  condition: text and not usual and not module
+falsepositives: [Scripts of administrators]
+level: low
+---
+title: PowerShell Script Changes Accounts, Services Or Rights
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa121
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.lateral-movement, attack.discovery, attack.collection, attack.t1098, attack.t1021.006, attack.t1053.005, attack.t1114, attack.t1564.004]
+logsource: { product: windows, category: ps_script }
+detection:
+  text:
+    ScriptBlockText|re:
+      - '(?i)\b(?:new-localuser|add-localgroupmember|new-aduser|add-adgroupmember|set-adaccountpassword|set-adaccountcontrol|enable-psremoting|set-wsmanquickconfig|set-gpregistryvalue|new-gplink|import-gpo|new-gpo|set-gppermission)\b'
+      - '(?i)\b(?:new-pssession|enter-pssession|invoke-command)\s.*-(?:computername|cn|computer)\b|\bnew-psdrive\s.*\\\\'
+      - '(?i)\b(?:new-mailboxexportrequest|add-mailboxpermission|new-inboxrule|set-mailbox\b.*forwarding|get-messagetrackinglog)|outlook\.application|\bget-inbox|\\comms\\unistore\\data'
+      - '(?i)\b(?:register-scheduledtask|new-scheduledtaskaction|set-scheduledtask|register-scheduledjob)\b'
+      - '(?i)\b(?:set-content|add-content|get-content|get-item)\s.*-stream\s|\bunblock-file\s'
+      - '(?i)\bset-executionpolicy\s.*(?:bypass|unrestricted)|\bstart-process\s.*-verb\s+runas'
+      - '(?i)system\.directoryservices\.(?:accountmanagement|directorysearcher|directoryentry|activedirectory)|\[adsisearcher\]|\bnew-object\s+directoryservices'
+      - '(?i)\b(?:disable-windowsoptionalfeature|copy-item\s.*(?:\\system32|\\syswow64|\\\\[\w.]+\\)|get-acl\s.*services|invoke-wmimethod|win32_product.*install|registerxll)'
+      - '(?i)io\.filestream[\s\S]*\\\\\.\\|\\\\\.\\(?:physicaldrive|[a-z]:)|get-childitem\s.*-recurse.*(?:-include|\.docx?|\.xlsx?|\.pdf|\.kdbx|passw)'
+  usual:
+    Path|contains: ['\Windows\System32\WindowsPowerShell\v1.0\Modules\', '\Program Files\WindowsPowerShell\Modules\', '\PowerShell\7\Modules\', '\Microsoft\Windows Defender Advanced Threat Protection\']
+  module:
+    ScriptBlockText|contains: ['Microsoft Corporation. All rights reserved', '# Copyright (c) Microsoft', 'SIG # Begin signature block', '__cmdletization']
+  condition: text and not usual and not module
+falsepositives: [Scripts of administrators]
+level: low
+---
+title: Program Of Windows Without A Reason Connected Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa122
+status: experimental
+author: NabaSIEM
+description: These programs have nothing to do in the network, so something else speaks through them.
+tags: [attack.command-and-control, attack.defense-evasion, attack.t1071, attack.t1218, attack.t1055]
+logsource: { product: windows, category: network_connection }
+detection:
+  who:
+    Image|endswith: ['\wscript.exe', '\cscript.exe', '\mshta.exe', '\regsvr32.exe', '\rundll32.exe', '\notepad.exe', '\calc.exe', '\mspaint.exe', '\installutil.exe', '\regasm.exe', '\regsvcs.exe', '\msbuild.exe', '\cmstp.exe', '\certutil.exe', '\EQNEDT32.EXE', '\winlogon.exe', '\csrss.exe', '\smss.exe', '\cmd.exe', '\conhost.exe', '\userinit.exe', '\hh.exe', '\wmic.exe', '\msxsl.exe', '\odbcconf.exe', '\forfiles.exe', '\esentutl.exe', '\finger.exe', '\write.exe', '\wordpad.exe', '\gpupdate.exe', '\dfsvc.exe', '\verclsid.exe', '\addinutil.exe']
+  inward:
+    Initiated: 'false'
+  itself:
+    naba.dst_ip|cidr: ['127.0.0.0/8', '::1/128', '224.0.0.0/4', 'ff00::/8']
+  condition: who and not inward and not itself
+falsepositives: [Scripts of administrators, and builds that fetch packages]
+level: medium
+---
+title: Remote Desktop Through A Tunnel
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa123
+status: experimental
+author: NabaSIEM
+description: Somebody signs in to the desktop from this machine itself. The real way in is a tunnel to the outside.
+tags: [attack.command-and-control, attack.lateral-movement, attack.t1572, attack.t1021.001]
+logsource: { product: windows }
+detection:
+  sysmon:
+    naba.category: network_connection
+    Image|endswith: '\svchost.exe'
+    SourcePort: [3389, '3389']
+    DestinationIp|cidr: ['127.0.0.0/8', '::1/128']
+  log:
+    Channel: Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational
+    EventID: 1149
+    Param3|startswith: ['127.', '::1']
+  session:
+    Channel: Microsoft-Windows-TerminalServices-LocalSessionManager/Operational
+    EventID: [21, 24, 25]
+    Address|startswith: ['127.', '::1', '::%16777216']
+  logon:
+    Channel: Security
+    EventID: 4624
+    LogonType: [10, '10']
+    IpAddress|startswith: ['127.', '::1']
+  condition: sysmon or log or session or logon
+level: high
+---
+title: Program Other Than The Usual Opened A Remote Desktop
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa124
+status: experimental
+author: NabaSIEM
+tags: [attack.lateral-movement, attack.t1021.001]
+logsource: { product: windows, category: network_connection }
+detection:
+  port:
+    DestinationPort: [3389, '3389']
+  usual:
+    Image|endswith: ['\mstsc.exe', '\RDCMan.exe', '\RTSApp.exe', '\RTS2App.exe', '\mRemoteNG.exe', '\mRemote.exe', '\RemoteDesktopManager.exe', '\RemoteDesktopManager64.exe', '\svchost.exe', '\System', '\msrdc.exe', '\Royalts.exe', '\Terminals.exe', '\ServerManager.exe', '\RSSensor.exe', '\dns.exe']
+  inward:
+    Initiated: 'false'
+  condition: port and not usual and not inward
+falsepositives: [Your own scanners, and other programs for remote desktops]
+level: medium
+---
+title: Sysmon Or The Log Of Windows Stopped Or Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa125
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1562.001, attack.t1562.002]
+logsource: { product: windows }
+detection:
+  settings:
+    Channel: Microsoft-Windows-Sysmon/Operational
+    EventID: 16
+  stopped:
+    Channel: Microsoft-Windows-Sysmon/Operational
+    EventID: 4
+    State: Stopped
+  driver:
+    Channel: Microsoft-Windows-Sysmon/Operational
+    EventID: 255
+    Description|contains: ['DriverCommunication', 'Failed to access the driver', 'Failed to open']
+  full:
+    Channel: Security
+    EventID: 1104
+  condition: settings or stopped or driver or full
+falsepositives: [The machine shuts down, an update of Sysmon or of its settings]
+level: low
+---
+title: Program Hid Itself In A Changed Image
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa126
+status: experimental
+author: NabaSIEM
+description: What runs is not what lies in the file. Names of this trick are process hollowing, herpaderping and doppelganging.
+tags: [attack.defense-evasion, attack.t1055.012, attack.t1055.013]
+logsource: { product: windows }
+detection:
+  sysmon:
+    naba.category: process_tampering
+  # Browsers and .NET change themselves in memory.
+  usual:
+    Image|re: '(?i)\\(?:chrome|msedge|firefox|opera|brave|msedgewebview2|teams|code|slack|discord|setup|\w*update\w*|wmiprvse|wmiadap|conhost|powershell|ngen|mscorsvw)\.exe$|:\\Program Files|unknown process'
+  rolled:
+    Channel: Security
+    EventID: 4985
+    NewState: [56, '56']
+    ProcessName|contains: ['\Users\', '\ProgramData\', '\Temp\', '\Downloads\']
+  condition: (sysmon and not usual) or rolled
+level: high
+---
+title: Entry In The Registry That Hands Out Passwords Or Hides Something
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa128
+status: experimental
+author: NabaSIEM
+description: Something listens when passwords are typed, trusts foreign certificates, or keeps a task or an account out of every list.
+tags: [attack.credential-access, attack.defense-evasion, attack.persistence, attack.t1556.008, attack.t1553.004, attack.t1053.005, attack.t1564.002]
+logsource: { product: windows }
+detection:
+  written:
+    EventType: SetValue
+    TargetObject|re: '(?i)\\NetworkProvider\\Order\\ProviderOrder$|\\LanmanServer\\Parameters\\NullSession(?:Pipes|Shares)$|\\Orchestrator\\UScheduler\\.*\\cmdLine$|\\Print\\Printers\\.*\\CopyFiles\\.*\\Module$|\\SOFTWARE\\Microsoft\\SystemCertificates\\Root\\Certificates\\[0-9A-F]{40}\\Blob$|\\Lsa\\(?:JD|Data|GBG|Skew1)\\'
+  account:
+    EventType: SetValue
+    TargetObject|re: '(?i)\\SAM\\Domains\\Account\\Users\\Names\\[^\\]*\$\\'
+  account_usual:
+    TargetObject|contains: 'HomeGroupUser$'
+  gone:
+    EventType: [DeleteValue, DeleteKey]
+    TargetObject|re: '(?i)\\Schedule\\TaskCache\\Tree\\.*\\SD$|\\(?:LsaCfgFlags|RunAsPPL|EnableVirtualizationBasedSecurity)$|\\Explorer\\(?:RunMRU|TypedPaths)$|\\Terminal Server Client\\(?:Default|Servers)$|\\AMSI\\Providers\\'
+  usual:
+    Image|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\poqexec.exe', '\msiexec.exe', '\MsMpEng.exe', '\drvinst.exe']
+  updates:
+    Image|endswith: '\svchost.exe'
+    TargetObject|contains: ['\SystemCertificates\', '\TaskCache\']
+  condition: (written or (account and not account_usual) or gone) and not usual and not updates
+falsepositives: [Programs for VPN and single sign-on, your own certificates]
+level: medium
+---
+title: Tool Of Sysinternals Used For The First Time
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa129
+status: experimental
+author: NabaSIEM
+description: These tools for administrators ask once for a yes, and that leaves a trace. Intruders use the same ones.
+tags: [attack.resource-development, attack.t1588.002]
+logsource: { product: windows, category: registry_set }
+detection:
+  selection:
+    TargetObject|endswith: '\EulaAccepted'
+  condition: selection
+falsepositives: [Administrators]
+level: low
+---
+title: Program Or Script Put In A Folder Open To Everybody
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa130
+status: experimental
+author: NabaSIEM
+tags: [attack.command-and-control, attack.defense-evasion, attack.t1105, attack.t1074.001]
+logsource: { product: windows, category: file_event }
+detection:
+  selection:
+    TargetFilename|re: '(?i)\\(?:users\\public|perflogs|\$recycle\.bin|windows\\(?:tasks|debug|fonts|media|help|addins|cursors|ime|web)|system volume information)\\.*\.(?:exe|dll|ps1|bat|cmd|vbs|vbe|js|jse|hta|scr|com|pif|sys|wsf)$|^[a-z]:\\programdata\\[^\\]+\.(?:exe|dll|ps1|bat|cmd|vbs|vbe|js|jse|hta|scr|com|pif|sys|wsf)$'
+  usual:
+    Image|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\poqexec.exe', '\msiexec.exe']
+  # What Windows moves to the bin keeps its name in another file.
+  bin:
+    TargetFilename|re: '(?i)\\\$recycle\.bin\\s-1-5-21-[-\d]+\\\$[ir]\w{6}\.\w+$'
+  ime:
+    TargetFilename|contains: ['\Windows\IME\IME', '\Windows\IME\SHARED']
+  condition: selection and not usual and not bin and not ime
+falsepositives: [Installers]
+level: medium
+---
+title: Note Of An Extortionist In Many Folders
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa0a3
+name: ransom_note
+status: experimental
+author: NabaSIEM
+description: Building block.
+logsource: { category: file_event }
+detection:
+  name:
+    TargetFilename|re: '(?i)[\\/][^\\/]*(?:decrypt|restor\w*[_ -]?(?:my|your)?[_ -]?files|recover\w*[_ -]?(?:my|your)?[_ -]?files|your[_ -]?files|ransom|unlock[_ -]?files|how[_ -]?to[_ -]?(?:back|get|recover|restore)|files[_ -]?encrypted|!+readme!*|read[_ -]?me[_ -]?(?:now|please|for)|_readme)[^\\/]*\.(?:txt|html?|hta|rtf|bmp|png)$'
+  condition: name
+level: informational
+---
+title: Files Are Being Held For Ransom
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8fa127
+status: experimental
+author: NabaSIEM
+description: The same kind of note appears in one folder after the other. Cut the machine off now.
+tags: [attack.impact, attack.t1486]
+correlation:
+  type: value_count
+  rules: [ransom_note]
+  group-by: [naba.host]
+  timespan: 5m
+  condition: { field: TargetFilename, gte: 5 }
+level: critical

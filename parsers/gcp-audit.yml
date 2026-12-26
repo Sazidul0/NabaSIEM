@@ -1,0 +1,22 @@
+id: gcp-audit
+description: The audit logs of Google Cloud
+match:
+  format: json
+  exists: [protoPayload.methodName, logName]
+class_uid: 6003
+sensor: true
+logsource: { product: gcp, service: gcp.audit }
+time: [timestamp, receiveTimestamp]
+alias:
+  gcp.audit.method_name: [protoPayload.methodName]
+  gcp.audit.service_name: [protoPayload.serviceName]
+map:
+  activity: [protoPayload.methodName]
+  user: [protoPayload.authenticationInfo.principalEmail]
+  src_ip: [protoPayload.requestMetadata.callerIp]
+  message: [protoPayload.status.message, protoPayload.resourceName]
+by:
+  - field: protoPayload.status.code
+    cases:
+      "0": { set: { outcome: success } }
+      "*": { set: { outcome: failure } }

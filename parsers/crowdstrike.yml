@@ -1,0 +1,28 @@
+id: crowdstrike
+description: Detections of CrowdStrike Falcon, from its event stream or the SIEM connector
+match:
+  format: json
+  exists: [metadata.eventType, event]
+  equals: { metadata.eventType: [DetectionSummaryEvent, EppDetectionSummaryEvent, IdpDetectionSummaryEvent] }
+order: 60
+class_uid: 2004
+sensor: true
+logsource: { product: crowdstrike, service: alert }
+time: [metadata.eventCreationTime]
+lift: [event]
+finding:
+  id: Name
+  title: Name
+  severity: SeverityName
+  levels: { Critical: critical, High: high, Medium: medium, Low: low, "*": informational }
+alias:
+  Name: [event.DetectName, event.DetectDescription]
+map:
+  activity: [event.Tactic]
+  host: [event.Hostname, event.ComputerName, event.EndpointName]
+  user: [event.UserName, event.SourceAccountName]
+  src_ip: [event.LocalIP, event.SourceEndpointIpAddress]
+  process: [event.FilePath, event.FileName]
+  cmdline: [event.CommandLine]
+  hash: [event.SHA256String]
+  message: [event.DetectDescription, event.Description]

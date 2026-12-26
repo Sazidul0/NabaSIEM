@@ -1,0 +1,34 @@
+id: generic-cef
+description: Any product that sends Common Event Format, such as most firewalls
+order: 900
+match: { format: cef }
+class_uid: 4001
+sensor: true
+logsource: { category: firewall }
+time: [rt, end, start]
+extract:
+  - field: name
+    pattern: '(?i)\b(?:auth\w*|log[- ]?in|log[- ]?on|sign[- ]?in)\b.{0,60}\b(?:fail\w*|denied|reject\w*|incorrect|invalid)\b|\b(?:fail\w*|denied|reject\w*|incorrect|invalid)\b.{0,60}\b(?:authentication|log[- ]?in|log[- ]?on|sign[- ]?in)\b'
+    class_uid: 3002
+    set: { activity: logon, outcome: failure }
+  - field: name
+    pattern: '(?i)\b(?:successful(?:ly)? (?:authentication|log(?:ged)? ?-?(?:in|on)|sign(?:ed)?-?in)|(?:authentication|log[- ]?in|log[- ]?on|sign[- ]?in) (?:was )?(?:success\w*|succeeded|accepted|allowed))\b|^log-?in$'
+    class_uid: 3002
+    set: { activity: logon, outcome: success }
+# Products of this kind also report ordinary traffic, with a low number.
+finding:
+  id: signature_id
+  title: name
+  severity: cef_severity
+  levels: { "0": none, "1": none, "2": none, "3": none, "4": low, "5": low, "6": low, "7": medium, "8": medium, "9": high, "10": high, Low: none, Medium: low, High: medium, Very-High: high, "*": none }
+alias:
+  dst_port: [dpt]
+  src_port: [spt]
+map:
+  host: [dvchost, host]
+  user: [suser, duser]
+  src_ip: [src]
+  dst_ip: [dst]
+  domain: [dhost]
+  process: [sproc]
+  message: [msg, name]

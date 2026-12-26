@@ -1,0 +1,9 @@
+NabaSIEM
+Copyright 2026 The NabaSIEM Authors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+One file has another licence: agent/bpf/watch.bpf.c, which runs inside the Linux
+kernel, may be used under the MIT licence or the GNU General Public License,
+version 2, as you choose. The kernel only lets programs with a GPL-compatible
+licence use the functions it needs.

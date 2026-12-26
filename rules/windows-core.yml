@@ -1,0 +1,181 @@
+title: Windows Log Cleared
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2020
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1070.001]
+logsource: { product: windows }
+detection:
+  selection:
+    Channel: Security
+    EventID: 1102
+  # Any other log.
+  other:
+    Channel: System
+    EventID: 104
+  defender:
+    Channel: Microsoft-Windows-Windows Defender/Operational
+    EventID: 1013
+  condition: selection or other or defender
+level: high
+---
+title: Member Added To Windows Administrators
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2021
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1098]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: [4728, 4732, 4756]
+    # Administrators, domain, enterprise and schema admins, backup, account and server
+    # operators, remote desktop, DNS admins, owners of group policies.
+    TargetSid|endswith: ['-544', '-512', '-519', '-518', '-551', '-548', '-549', '-555', '-520', '-526', '-527']
+  condition: selection
+level: medium
+---
+title: Windows Service Runs From A Writable Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2022
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1543.003]
+logsource: { product: windows }
+detection:
+  system:
+    Channel: System
+    EventID: 7045
+  security:
+    Channel: Security
+    EventID: 4697
+  folder:
+    ImagePath|contains: ['\\Temp\\', '\\Users\\', '\\ProgramData\\', '%TEMP%', '%TMP%', '%PUBLIC%', '\\Perflogs\\', '\\$Recycle.Bin\\', '\\ADMIN$\\', '\\\\127.0.0.1\\', '\\Windows\\Tasks\\']
+  shell:
+    ImagePath|contains: ['cmd.exe', 'cmd /', 'powershell', 'pwsh', '%COMSPEC%', 'mshta', 'rundll32', 'regsvr32', 'wscript', 'cscript', 'msbuild']
+  folder2:
+    ServiceFileName|contains: ['\\Temp\\', '\\Users\\', '\\ProgramData\\', '%TEMP%', '%TMP%', '%PUBLIC%', '\\Perflogs\\', '\\$Recycle.Bin\\', '\\ADMIN$\\', '\\\\127.0.0.1\\', '\\Windows\\Tasks\\']
+  shell2:
+    ServiceFileName|contains: ['cmd.exe', 'cmd /', 'powershell', 'pwsh', '%COMSPEC%', 'mshta', 'rundll32', 'regsvr32', 'wscript', 'cscript', 'msbuild']
+  # Windows Defender updates itself in there.
+  defender:
+    ImagePath|contains: '\\ProgramData\\Microsoft\\Windows Defender\\'
+  defender2:
+    ServiceFileName|contains: '\\ProgramData\\Microsoft\\Windows Defender\\'
+  condition: (system or security) and (folder or shell or folder2 or shell2) and not defender and not defender2
+level: high
+---
+title: Office Program Started A Shell
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2023
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.initial-access, attack.t1204.002, attack.t1566.001]
+logsource: { product: windows, category: process_creation }
+detection:
+  parent:
+    ParentImage|endswith: ['\\WINWORD.EXE', '\\EXCEL.EXE', '\\POWERPNT.EXE', '\\OUTLOOK.EXE', '\\MSACCESS.EXE', '\\ONENOTE.EXE', '\\MSPUB.EXE', '\\VISIO.EXE', '\\EQNEDT32.EXE', '\\AcroRd32.exe', '\\Acrobat.exe']
+  child:
+    Image|endswith: ['\\cmd.exe', '\\powershell.exe', '\\pwsh.exe', '\\wscript.exe', '\\cscript.exe', '\\mshta.exe', '\\rundll32.exe', '\\regsvr32.exe', '\\bitsadmin.exe', '\\certutil.exe', '\\msbuild.exe', '\\installutil.exe', '\\curl.exe', '\\schtasks.exe', '\\wmic.exe', '\\hh.exe']
+  condition: parent and child
+level: high
+---
+title: Copy Of The Windows Password Store
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2024
+status: experimental
+author: NabaSIEM
+tags: [attack.credential-access, attack.t1003]
+logsource: { product: windows, category: process_creation }
+detection:
+  tools:
+    CommandLine|contains: ['ntdsutil', 'comsvcs.dll', 'comsvcs,', 'create full', 'ntds.dit', '\\config\\sam', 'sekurlsa', 'lsadump']
+  hive:
+    CommandLine|re: '(?i)\breg(?:\.exe)?[\x22\x27]?\s+(?:save|export)\s+[\x22\x27]?(?:\\\\[^\\\s]+\\)?(?:hklm|hkey_local_machine)\\+(?:sam|system|security)[\x22\x27]?(?:\s|$)'
+  # procdump under any name still names what it dumps, or gives its number after -ma.
+  dump:
+    CommandLine|re: '(?i)(?:procdump|\s[-/]ma\s|\s[-/]mm\s|minidump|out-minidump|createdump|rdrleakdiag|taskmgr).*lsass|lsass.*(?:\.dmp|minidump)'
+  condition: dump or hive or tools
+level: high
+---
+title: Windows Backups Deleted
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2025
+status: experimental
+author: NabaSIEM
+description: The usual last step before files are encrypted.
+tags: [attack.impact, attack.t1490]
+logsource: { product: windows, category: process_creation }
+detection:
+  shadow:
+    CommandLine|contains|all: ['delete', 'shadow']
+  smaller:
+    CommandLine|contains|all: ['resize', 'shadowstorage']
+  wmi:
+    CommandLine|re: '(?i)win32_shadowcopy.*(?:delete|remove)|(?:delete|remove).*win32_shadowcopy'
+  catalog:
+    CommandLine|contains|all: ['wbadmin', 'delete']
+  recovery:
+    CommandLine|contains|all: ['recoveryenabled', 'no']
+  failures:
+    CommandLine|contains: 'ignoreallfailures'
+  condition: shadow or smaller or wmi or catalog or recovery or failures
+level: critical
+---
+title: Program In A Public Folder Connected Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2101
+status: experimental
+author: NabaSIEM
+description: Anyone can write to these folders, and installed programs do not run from there.
+tags: [attack.command-and-control, attack.t1071]
+logsource: { product: windows, category: network_connection }
+detection:
+  folder:
+    Image|contains: [':\Users\Public\', ':\Windows\Temp\', ':\PerfLogs\', ':\$Recycle.Bin\', ':\Windows\Tasks\', '\Windows\System32\spool\drivers\color\']
+    Initiated: 'true'
+  condition: folder
+falsepositives: [Installers and support tools that unpack themselves to the Windows temporary folder]
+level: high
+---
+title: Program In A User's Temporary Folder Connected Out
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2102
+status: experimental
+author: NabaSIEM
+description: Malware from a mail or a download often runs from here. So do many installers.
+tags: [attack.command-and-control, attack.t1071]
+logsource: { product: windows, category: network_connection }
+detection:
+  folder:
+    Image|contains: ['\AppData\Local\Temp\', '\Downloads\']
+    Initiated: 'true'
+  condition: folder
+falsepositives: [Installers and support tools]
+level: low
+---
+title: Windows Task Runs From A Writable Folder
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2103
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1053.005]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: [4698, 4702]
+  folder:
+    TaskContent|contains: ['\AppData\', '\Temp\', '\Users\Public\', '\Perflogs\', '%TEMP%', '%PUBLIC%', '\$Recycle.Bin\']
+  shell:
+    TaskContent|contains: ['powershell', 'pwsh', 'mshta', 'cmd.exe', 'cmd /', 'wscript', 'cscript', 'regsvr32', 'bitsadmin', 'certutil']
+  condition: selection and (folder or shell)
+falsepositives: [Programs that update themselves from the folder of a user]
+level: medium
+---
+title: Windows Auditing Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2104
+status: experimental
+author: NabaSIEM
+description: Decides what Windows writes to its log. Switched off, later steps leave no trace.
+tags: [attack.defense-evasion, attack.t1562.002]
+logsource: { product: windows, service: security }
+detection:
+  selection:
+    EventID: 4719
+  # Windows itself does this while it is set up, and for a group policy.
+  itself:
+    SubjectUserSid: S-1-5-18
+  condition: selection and not itself
+falsepositives: [Administrators]
+level: medium

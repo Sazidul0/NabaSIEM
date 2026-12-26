@@ -1,0 +1,12 @@
+title: Log Text Addressed To An AI Analyst
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1d01
+status: experimental
+author: NabaSIEM
+description: Someone put instructions for a language model into a field they control.
+tags: [attack.defense-evasion]
+detection:
+  # The server also withholds such text from the model, with the same patterns.
+  selection:
+    naba.addresses_ai: true
+  condition: selection
+level: high

@@ -1,0 +1,81 @@
+# Install:
+#   sudo install -m 755 target/release/nabasiem /usr/local/bin/
+#   sudo mkdir -p /etc/nabasiem && sudo cp -r rules parsers /etc/nabasiem/
+#   sudo cp nabasiem.example.yml /etc/nabasiem/nabasiem.yml    (then edit it:
+#       data_dir: /var/lib/nabasiem, rules_dir and parsers_dir under /etc/nabasiem)
+#   sudo cp packaging/nabasiem.service /etc/systemd/system/
+#   sudo systemctl enable --now nabasiem
+[Unit]
+Description=NabaSIEM security monitoring
+Documentation=file:/etc/nabasiem/nabasiem.yml
+After=network-online.target
+Wants=network-online.target
+# It is always started again, however often it ended. Without this, systemd gives up after some
+# attempts, and nobody watches.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+# A server that hangs is started again. A new version may first have to rebuild the database.
+WatchdogSec=180
+TimeoutStartSec=1h
+ExecStart=/usr/local/bin/nabasiem serve --config /etc/nabasiem/nabasiem.yml
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+
+# Runs as a throwaway account that owns only its data folder.
+DynamicUser=yes
+StateDirectory=nabasiem
+StateDirectoryMode=0700
+UMask=0077
+
+# For backups (backup.dir), give the service a second folder and mount another disk there:
+#   StateDirectory=nabasiem nabasiem-backup          (instead of the line above)
+#   backup.dir: /var/lib/nabasiem-backup               (mount the disk at /var/lib/private/nabasiem-backup)
+
+# The account cannot read files that only root may read, so hand it the TLS files:
+#   LoadCredential=cert.pem:/etc/nabasiem/cert.pem
+#   LoadCredential=key.pem:/etc/nabasiem/key.pem
+# and in nabasiem.yml point tls.cert and tls.key at
+#   /run/credentials/nabasiem.service/cert.pem and .../key.pem
+# These are copies made at start, so restart the service after a renewal.
+
+# To listen below port 1024 (syslog on 514), set PrivateUsers=no below and use:
+#   AmbientCapabilities=CAP_NET_BIND_SERVICE
+#   CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# AF_UNIX to tell systemd that the server is alive, and for 'nabasiem cluster status'.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+LimitNOFILE=65536
+LimitCORE=0
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

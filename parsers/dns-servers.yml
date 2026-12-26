@@ -1,0 +1,26 @@
+id: dns-servers
+description: Queries that BIND, dnsmasq and Unbound write down when told to
+match:
+  format: syslog
+  equals: { app: [named, dnsmasq, unbound] }
+class_uid: 4003
+sensor: true
+logsource: { category: dns }
+extract:
+  - field: message
+    pattern: '^(?:queries: info: )?client (?:@0x[0-9a-f]+ )?(?P<dns_ip>[0-9a-fA-F.:]+)#\d+(?: \([^)]*\))?: (?:view \S+: )?query: (?P<query>\S+) IN (?P<qtype>\S+)'
+    set: { activity: dns }
+  - field: message
+    pattern: '^(?:\d+ \S+ )?query\[(?P<qtype>\w+)\] (?P<query>\S+) from (?P<dns_ip>\S+)'
+    set: { activity: dns }
+  - field: message
+    pattern: '^(?:\[\d+:\d+\] )?info: (?P<dns_ip>[0-9a-fA-F.:]+) (?P<query>\S+?)\.? (?P<qtype>[A-Z]+) IN'
+    set: { activity: dns }
+  - field: message
+    pattern: '^client (?:@0x[0-9a-f]+ )?(?P<dns_ip>[0-9a-fA-F.:]+)#\d+.*zone transfer .*denied'
+    set: { activity: zone_transfer, outcome: failure }
+map:
+  host: [host]
+  src_ip: [dns_ip]
+  domain: [query]
+  message: [message]

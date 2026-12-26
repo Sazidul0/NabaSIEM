@@ -1,0 +1,10 @@
+# The agent looks at files and programs that an attacker may have made. These functions
+# would wait for them without end. Where a place is only ever written by the agent or an
+# administrator, an "allow" beside it says so.
+disallowed-methods = [
+  { path = "std::fs::read", reason = "a pipe or a disk that somebody made never ends. Use sys::head" },
+  { path = "std::fs::read_to_string", reason = "a pipe or a disk that somebody made never ends. Use sys::read_text" },
+  { path = "std::fs::File::open", reason = "it waits for a pipe or a lock without end. Use sys::open_log" },
+  { path = "std::process::Command::output", reason = "it waits without end. Use sys::output" },
+  { path = "std::process::Command::status", reason = "it waits without end. Use sys::output" },
+]

@@ -1,0 +1,183 @@
+title: New Administrator
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2012
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.privilege-escalation, attack.t1098]
+detection:
+  selection:
+    naba.activity: add_to_group
+    naba.source: [nabasiem-endpoint, linux-accounts]
+  audit:
+    type: USER_MGMT
+    op|contains: add
+    grp: [wheel, sudo, admin, root, docker, lxd]
+  condition: selection or audit
+falsepositives: [An administrator giving a colleague more rights]
+level: medium
+---
+title: New User Account
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2013
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1136.001]
+detection:
+  selection:
+    naba.activity: create_user
+  condition: selection
+level: low
+---
+title: New Program Starts By Itself
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2014
+status: experimental
+author: NabaSIEM
+description: A service, scheduled task or login program is new, and no software was being installed.
+tags: [attack.persistence, attack.t1547]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: [autorun_added, autorun_changed]
+    PackageUpdate: false
+  condition: selection
+level: medium
+---
+title: System Program Changed Outside An Update
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2015
+status: experimental
+author: NabaSIEM
+description: The contents of a system program are different, and no software was being installed.
+tags: [attack.defense-evasion, attack.persistence, attack.t1554]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: changed
+    PackageUpdate: false
+  linux:
+    TargetFilename|startswith: [/usr/bin/, /usr/sbin/, /bin/, /sbin/, /usr/lib/systemd/, /lib/systemd/, /usr/libexec/, /usr/local/bin/, /usr/local/sbin/]
+  windows:
+    TargetFilename|contains: ['\\Windows\\System32\\', '\\Windows\\SysWOW64\\']
+  condition: selection and (linux or windows)
+level: high
+---
+title: New Port Open To The Network
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2016
+status: experimental
+author: NabaSIEM
+tags: [attack.persistence, attack.t1571]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: port_opened
+    Public: true
+  condition: selection
+level: low
+---
+title: Name Lookup Settings Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2017
+status: experimental
+author: NabaSIEM
+tags: [attack.defense-evasion, attack.t1565.001]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: changed
+    TargetFilename|endswith: ['\\drivers\\etc\\hosts', /etc/hosts, /etc/resolv.conf, /etc/nsswitch.conf]
+  condition: selection
+level: low
+---
+title: Sign-In Settings Changed
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2019
+status: experimental
+author: NabaSIEM
+description: These files decide who may sign in and how. One line in them can let anybody in.
+tags: [attack.persistence, attack.credential-access, attack.t1556.003, attack.t1098.004]
+logsource: { product: linux, service: nabasiem }
+detection:
+  place:
+    TargetFilename|startswith: [/etc/pam.d/, /etc/security/, /etc/ssh/sshd_config, /etc/pam.conf, /usr/lib/security/, /lib/security/, /usr/lib/x86_64-linux-gnu/security/, /lib/x86_64-linux-gnu/security/, /usr/lib64/security/, /lib64/security/]
+  seen:
+    naba.activity: [write, create, delete]
+  # Found by comparison, so nobody saw who did it.
+  compared:
+    naba.activity: [changed, added, removed]
+    PackageUpdate: false
+  usual:
+    Image|endswith: [/dpkg, /rpm, /pam-auth-update, /authselect, /dnf, /yum, /zypper, /apk, /pacman]
+    naba.installed: true
+  condition: place and (compared or (seen and not usual))
+falsepositives: [Management tools and administrators]
+level: medium
+---
+title: Account File Changed Without Its Tools
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2026
+status: experimental
+author: NabaSIEM
+description: The file is different from the last look, and nobody saw a program write it.
+tags: [attack.persistence, attack.t1098, attack.t1548.003]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: [changed, added]
+    PackageUpdate: false
+  exact:
+    TargetFilename: [/etc/sudoers, /etc/ld.so.preload]
+  under:
+    TargetFilename|startswith: /etc/sudoers.d/
+  condition: selection and (exact or under)
+level: high
+---
+title: Program Got The Rights Of Its Owner
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2027
+status: experimental
+author: NabaSIEM
+description: Whoever starts this program now has the rights of its owner. Intruders keep a way back to root like that.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1548.001]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: change_mode
+    Mode|re: '^0?[4567][0-7]{3}$'
+  before:
+    PreviousMode|re: '^0?[4567][0-7]{3}$'
+  usual:
+    Image|endswith: [/dpkg, /rpm, /dnf, /yum, /zypper, /apk, /pacman, /dpkg-statoverride, /tar]
+    naba.installed: true
+  system:
+    TargetFilename|startswith: [/usr/, /bin/, /sbin/, /lib, /opt/, /snap/, /var/lib/dpkg/]
+  condition: selection and system and not before and not usual
+falsepositives: [The scripts of some packages]
+level: medium
+---
+title: Program In An Unusual Place Got The Rights Of Its Owner
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2028
+status: experimental
+author: NabaSIEM
+description: Outside the system folders there is hardly ever a reason for this.
+tags: [attack.persistence, attack.privilege-escalation, attack.t1548.001]
+logsource: { product: linux, service: nabasiem }
+detection:
+  selection:
+    naba.activity: change_mode
+    Mode|re: '^0?[4567][0-7]{3}$'
+  before:
+    PreviousMode|re: '^0?[4567][0-7]{3}$'
+  system:
+    TargetFilename|startswith: [/usr/, /bin/, /sbin/, /lib, /opt/, /snap/, /var/lib/dpkg/]
+  condition: selection and not before and not system
+level: high
+---
+title: Important Protection Was Switched Off
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f2206
+status: experimental
+author: NabaSIEM
+description: A setting that protects this machine was good and is not any more, such as the firewall, SELinux or the way root signs in. The page of the machine explains it.
+falsepositives: [Work of an administrator]
+tags: [attack.defense-evasion, attack.t1562]
+logsource: { service: nabasiem }
+detection:
+  selection:
+    naba.activity: setting_weakened
+    Importance: high
+  update:
+    PackageUpdate: true
+  condition: selection and not update
+level: medium

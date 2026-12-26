@@ -1,0 +1,22 @@
+id: osquery
+description: Results of scheduled osquery queries (osqueryd.results.log)
+match:
+  format: json
+  exists: [name, hostIdentifier, columns, action]
+order: 70
+class_uid: 5001
+logsource: { product: osquery }
+time: [unixTime]
+lift: [columns]
+alias:
+  Image: [columns.path]
+  CommandLine: [columns.cmdline]
+map:
+  activity: [action]
+  host: [hostIdentifier]
+  user: [columns.username, columns.user]
+  process: [columns.path]
+  cmdline: [columns.cmdline]
+  dst_ip: [columns.remote_address]
+  hash: [columns.sha256]
+  message: [name]

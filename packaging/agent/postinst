@@ -1,0 +1,8 @@
+#!/bin/sh
+# The service runs a copy of this program that nobody but root can change. An update renews it.
+if [ -e /etc/systemd/system/nabasiem-agent.service ] || [ -e /etc/init.d/nabasiem-agent ]; then
+    /usr/bin/nabasiem-agent install || echo "The NabaSIEM agent was not renewed. Run: nabasiem-agent install" >&2
+else
+    echo "Next: nabasiem-agent join https://SERVER:7443 -    and then: nabasiem-agent install"
+fi
+exit 0

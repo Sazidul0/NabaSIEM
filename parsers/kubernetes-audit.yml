@@ -1,0 +1,19 @@
+id: kubernetes-audit
+description: The audit log of a Kubernetes cluster
+match:
+  format: json
+  exists: [auditID, verb, stage, requestURI]
+class_uid: 6003
+sensor: true
+logsource: { product: kubernetes, service: audit }
+time: [stageTimestamp, requestReceivedTimestamp]
+map:
+  activity: [verb]
+  user: [user.username]
+  src_ip: [sourceIPs.0]
+  message: [requestURI]
+by:
+  - field: responseStatus.code
+    cases:
+      "401": { set: { outcome: failure } }
+      "403": { set: { outcome: failure } }

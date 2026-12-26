@@ -1,0 +1,21 @@
+id: aws-security-hub
+description: Findings that AWS Security Hub gathers, sent on by EventBridge
+match:
+  format: json
+  exists: [detail.findings.0.Title, detail.findings.0.Severity]
+order: 60
+class_uid: 2004
+sensor: true
+logsource: { product: aws, service: securityhub }
+time: [detail.findings.0.UpdatedAt, time]
+finding:
+  id: detail.findings.0.GeneratorId
+  title: detail.findings.0.Title
+  severity: detail.findings.0.Severity.Label
+  levels: { CRITICAL: critical, HIGH: high, MEDIUM: medium, LOW: low, "*": none }
+map:
+  activity: [detail.findings.0.Workflow.Status]
+  host: [detail.findings.0.Resources.0.Id]
+  src_ip: [detail.findings.0.Network.SourceIpV4]
+  dst_ip: [detail.findings.0.Network.DestinationIpV4]
+  message: [detail.findings.0.Description]

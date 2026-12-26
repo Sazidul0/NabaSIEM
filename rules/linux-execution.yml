@@ -1,0 +1,14 @@
+title: Download Piped To Shell Through Sudo
+id: 5b0f8f0e-6e0b-4a53-9a2b-8a3c0b8f1a11
+status: experimental
+author: NabaSIEM
+tags: [attack.execution, attack.t1059.004]
+logsource: { product: linux, service: sudo }
+detection:
+  fetch:
+    naba.cmdline|contains: ['curl ', 'wget ']
+  shell:
+    naba.cmdline|re: '(?:\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:/\S*/)?(?:(?:ba|da|z|k)?sh|python[\d.]*|perl)\b|(?:<\(|\$\(|`)\s*(?:curl|wget)\b)'
+  condition: fetch and shell
+falsepositives: [Vendor install scripts]
+level: high

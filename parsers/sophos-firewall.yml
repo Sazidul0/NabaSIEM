@@ -1,0 +1,31 @@
+id: sophos-firewall
+description: Sophos Firewall
+match:
+  format: kv
+  exists: [log_type, log_component, log_subtype]
+class_uid: 4001
+sensor: true
+logsource: { product: sophos, category: firewall }
+map:
+  host: [device_name, device_model]
+  user: [user_name, user, usr_name]
+  src_ip: [src_ip]
+  dst_ip: [dst_ip]
+  domain: [domain]
+  activity: [log_subtype]
+  message: [message, signature_msg, log_component]
+by:
+  - field: log_type
+    cases:
+      Event: { class_uid: 6003, service: event }
+  - field: log_component
+    cases:
+      GUI: { set: { activity: logon } }
+      CLI: { set: { activity: logon } }
+      Firewall Authentication: { set: { activity: logon } }
+      SSL VPN Authentication: { set: { activity: logon } }
+      VPN Authentication: { set: { activity: logon } }
+  - field: status
+    cases:
+      Failed: { set: { outcome: failure } }
+      Successful: { set: { outcome: success } }

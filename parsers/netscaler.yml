@@ -1,0 +1,28 @@
+id: netscaler
+description: Citrix NetScaler (ADC and Gateway)
+match:
+  pattern: { message: '\d-PPE-\d+ : (?:\S+ )?[A-Z]+ (?:LOGIN_FAILED|LOGIN|LOGOUT|CMD_EXECUTED|APPFW_\w+) \d+ \d+ :' }
+order: 85
+class_uid: 3002
+sensor: true
+logsource: { product: citrix, service: netscaler }
+extract:
+  - field: message
+    pattern: '(?:(?P<ns_host>[A-Za-z][\w.-]*) )?\d-PPE-\d+ : (?:\S+ )?AAA LOGIN_FAILED \d+ \d+ : +User (?P<ns_user>.*?) - Client_ip (?P<from_ip>[0-9A-Fa-f.:]+) - Failure_reason "(?P<ns_reason>[^"]*)"'
+    set: { activity: logon, outcome: failure }
+  - field: message
+    pattern: '(?:(?P<ns_host>[A-Za-z][\w.-]*) )?\d-PPE-\d+ : (?:\S+ )?SSLVPN LOGIN \d+ \d+ : .*?- User (?P<ns_user>.*?) - Client_ip (?P<from_ip>[0-9A-Fa-f.:]+) '
+    set: { activity: logon, outcome: success }
+  - field: message
+    pattern: '(?:(?P<ns_host>[A-Za-z][\w.-]*) )?\d-PPE-\d+ : (?:\S+ )?SSLVPN LOGOUT \d+ \d+ : .*?- User (?P<ns_user>.*?) - Client_ip (?P<from_ip>[0-9A-Fa-f.:]+) '
+    set: { activity: logoff }
+  - field: message
+    pattern: '(?:(?P<ns_host>[A-Za-z][\w.-]*) )?\d-PPE-\d+ : (?:\S+ )?[A-Z]+ CMD_EXECUTED \d+ \d+ : +User (?P<ns_user>.*?) - Remote_ip (?P<from_ip>[0-9A-Fa-f.:]+) - Command "(?P<ns_command>.*?)" - Status "(?P<ns_status>[^"]*)"'
+    class_uid: 6003
+    set: { activity: command }
+map:
+  host: [ns_host, host]
+  user: [ns_user]
+  src_ip: [from_ip]
+  cmdline: [ns_command]
+  message: [ns_reason, message]
