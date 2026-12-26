@@ -5,7 +5,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -86,12 +86,24 @@ fn encrypted(ca_file: Option<&Path>, host: &str, s: TcpStream) -> Result<StreamO
     Ok(tls)
 }
 
+/// A name often has an address of each kind, and the server need not listen on the first.
+fn connect(all: impl Iterator<Item = SocketAddr>) -> Result<TcpStream> {
+    let mut why = anyhow::anyhow!("the mail server has no address");
+    for a in all.take(4) {
+        match TcpStream::connect_timeout(&a, WAIT) {
+            Ok(s) => return Ok(s),
+            Err(e) => why = anyhow::Error::from(e).context("the mail server cannot be reached"),
+        }
+    }
+    Err(why)
+}
+
 /// Gives back the addresses that the server did not want, if it took the others.
 pub fn send(m: &Mail) -> Result<Vec<String>> {
     let (host, port) = m.server.rsplit_once(':').and_then(|(h, p)| Some((h.trim_matches(['[', ']']), p.parse::<u16>().ok()?))).context("the mail server needs a port, such as mail.example.com:587")?;
     ensure!(is_address(m.from) && !m.to.is_empty() && m.to.iter().all(|t| is_address(t)), "this is no e-mail address");
-    let addr = (host, port).to_socket_addrs().with_context(|| format!("looking up {host}"))?.next().context("the mail server has no address")?;
-    let tcp = TcpStream::connect_timeout(&addr, WAIT).context("the mail server cannot be reached")?;
+    let tcp = connect((host, port).to_socket_addrs().with_context(|| format!("looking up {host}"))?)?;
+    let addr = tcp.peer_addr()?;
     tcp.set_read_timeout(Some(WAIT))?;
     tcp.set_write_timeout(Some(WAIT))?;
     let me = match tcp.local_addr()?.ip() { std::net::IpAddr::V4(a) => format!("[{a}]"), std::net::IpAddr::V6(a) => format!("[IPv6:{a}]") };
@@ -148,4 +160,20 @@ pub fn send(m: &Mail) -> Result<Vec<String>> {
     // It was taken. Whether the other side says goodbye does not matter.
     let _ = t.say("QUIT", 221);
     Ok(not)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_that_listens_on_one_of_its_addresses_is_found() {
+        let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = here.local_addr().unwrap();
+        // Nobody listens on the first, as with ::1 and 127.0.0.1 for the same name.
+        let first = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, at.port()));
+        assert_eq!(connect([first, at].into_iter()).unwrap().peer_addr().unwrap(), at);
+        assert!(format!("{:#}", connect([first].into_iter()).unwrap_err()).contains("cannot be reached"));
+        assert!(connect([].into_iter()).is_err());
+    }
 }

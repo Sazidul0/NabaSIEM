@@ -517,8 +517,15 @@ mod tests {
         let xml = r#"<?xml version="1.0" encoding="UTF-16"?><Task xmlns="x"><Actions><Exec><Command>C:\x.exe</Command><Arguments>-q</Arguments></Exec></Actions></Task>"#;
         let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(xml.encode_utf16().flat_map(u16::to_le_bytes)).collect();
         for b in [wide, xml.as_bytes().to_vec()] {
-            std::fs::write(t.path().join("t"), b).unwrap();
-            assert_eq!(task(&t.path().join("t")), r"C:\x.exe -q");
+            let (file, mut short) = (t.path().join("t"), [0u16; 1024]);
+            std::fs::write(&file, b).unwrap();
+            // Every folder may have a short name as well, such as RUNNER~1. That is no link.
+            let from: Vec<u16> = file.to_string_lossy().encode_utf16().chain([0]).collect();
+            // SAFETY: the text ends in zero, and the buffer is as long as we say.
+            let n = unsafe { windows_sys::Win32::Storage::FileSystem::GetShortPathNameW(from.as_ptr(), short.as_mut_ptr(), 1024) } as usize;
+            for p in [file, String::from_utf16(&short[..n]).unwrap().into()] {
+                assert_eq!(task(&p), r"C:\x.exe -q", "{}", p.display());
+            }
         }
     }
 }

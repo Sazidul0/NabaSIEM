@@ -20,7 +20,7 @@ use windows_sys::Win32::Security::{
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateDirectoryW, FileBasicInfo, FileStandardInfo, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, MoveFileExW,
+    CreateDirectoryW, FileBasicInfo, FileStandardInfo, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, GetLongPathNameW, MoveFileExW,
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_GENERIC_READ, FILE_READ_DATA, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO, SYNCHRONIZE, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
 };
@@ -424,6 +424,15 @@ pub fn on_own_disk(p: &Path) -> bool {
     !matches!(unsafe { GetDriveTypeW(wide(format!("{}:\\", d as char)).as_ptr()) }, 0 | 1 | REMOTE)
 }
 
+/// The same path with the full names of all folders. Windows also knows many by a short one, such
+/// as RUNNER~1. Links stay in it.
+fn long(p: &Path) -> PathBuf {
+    let (from, mut b) = (wide(p), vec![0u16; 32_768]);
+    // SAFETY: the text ends in zero, and the buffer is as long as we say.
+    let n = unsafe { GetLongPathNameW(from.as_ptr(), b.as_mut_ptr(), b.len() as u32) } as usize;
+    if n == 0 || n >= b.len() { p.into() } else { std::ffi::OsString::from_wide(&b[..n]).into() }
+}
+
 /// The beginning of a file that may lie in a user's folder. Links are not followed.
 pub fn read_part(p: &Path, max: u64) -> Vec<u8> {
     let read = || -> io::Result<Vec<u8>> {
@@ -432,8 +441,8 @@ pub fn read_part(p: &Path, max: u64) -> Vec<u8> {
             return Err(io::Error::other("not on a disk of this machine"));
         }
         let f = open_log(p, false)?;
-        let real = real_path(&f, p)?.to_string_lossy().to_lowercase();
-        if !meta(&f)?.is_file || real.trim_start_matches(r"\\?\") != p.to_string_lossy().to_lowercase().trim_start_matches(r"\\?\") {
+        let plain = |p: &Path| p.to_string_lossy().to_lowercase().trim_start_matches(r"\\?\").to_string();
+        if !meta(&f)?.is_file || plain(&real_path(&f, p)?) != plain(&long(p)) {
             return Err(io::Error::other("not an ordinary file"));
         }
         let mut b = Vec::new();

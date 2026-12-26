@@ -602,8 +602,9 @@ fn a_running_program_its_connection_and_its_files_are_seen() {
     fs::copy("/bin/sleep", &tool).unwrap();
     let mut child = Command::new("/bin/bash").args(["-c", &format!("{} 77 & wait", tool.display())]).spawn().unwrap();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let _c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
     let port = l.local_addr().unwrap().port();
+    // Another program connects, because the agent, which runs in this one, is silent about its own connections.
+    let mut caller = Command::new("/bin/bash").args(["-c", &format!("exec 3<>/dev/tcp/127.0.0.1/{port}; read -t 300 <&3")]).spawn().unwrap();
     fs::write(watched.join("settings"), "changed").unwrap();
 
     // Not the shell, whose own command line names it too.
@@ -611,7 +612,7 @@ fn a_running_program_its_connection_and_its_files_are_seen() {
     assert_eq!((v["Image"].as_str().unwrap(), v["ParentProcessId"].as_u64().unwrap()), (tool.to_str().unwrap(), child.id() as u64));
     assert!(v["ParentImage"].as_str().unwrap().ends_with("/bash") && v["sha256"].as_str().unwrap().len() == 64 && v["CurrentDirectory"].is_string(), "{v}");
     let v = until(&mut s, "connect", &format!("\"DestinationPort\":{port}"));
-    assert_eq!((v["ProcessId"].as_u64().unwrap(), v["DestinationIp"].as_str().unwrap()), (std::process::id() as u64, "127.0.0.1"));
+    assert_eq!((v["ProcessId"].as_u64().unwrap(), v["DestinationIp"].as_str().unwrap()), (caller.id() as u64, "127.0.0.1"));
     until(&mut s, "listen", &format!("\"SourcePort\":{port}"));
     let v = until(&mut s, "file_changed", "settings");
     assert!(v["sha256"] != v["PreviousSha256"] && v["PackageUpdate"].is_boolean(), "{v}");
@@ -626,7 +627,7 @@ fn a_running_program_its_connection_and_its_files_are_seen() {
     let mut count = |what: &str, name: &str| raw(&mut s, what, name).len();
     assert_eq!((count("file_changed", "settings"), count("process_start", "/implant 77\",\"Cur"), count("baseline", "")), (1, 1, 1));
     a.stop();
-    for c in [&mut child, &mut late] {
+    for c in [&mut child, &mut late, &mut caller] {
         let _ = c.kill();
         let _ = c.wait();
     }

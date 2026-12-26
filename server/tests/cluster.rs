@@ -750,7 +750,10 @@ fn a_backup_of_a_node_becomes_a_single_server() {
     let made = c.good(l, &["backup", to.to_str().unwrap()]);
     let made = made.trim();
     c.good(l, &["backup", "check", made]);
-    // From a node that is down as well, and that changes nothing in its files.
+    // From a node that is down as well, and that changes nothing in its files. It holds what had reached it,
+    // and a majority without it was enough for the new key.
+    #[cfg(feature = "dfir")]
+    c.until("the key has reached it", 10, |c| c.count(f, "SELECT COUNT(*) FROM meta WHERE key='signing_key'") == 1);
     c.down(f, "-KILL");
     std::thread::sleep(Duration::from_millis(1100));
     let second = c.good(f, &["backup", to.to_str().unwrap()]);
