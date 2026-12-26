@@ -339,10 +339,15 @@ pub fn load<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> anyhow::R
 mod tests {
     use super::*;
 
+    /// The folder as the agent names it. Windows would put `\\?\` in front, where the `?` counts as a pattern.
+    fn real(d: &Path) -> PathBuf {
+        if cfg!(windows) { d.into() } else { d.canonicalize().unwrap() }
+    }
+
     #[test]
     fn a_file_counts_before_it_exists() {
         let d = tempfile::tempdir().unwrap();
-        let base = d.path().canonicalize().unwrap();
+        let base = real(d.path());
         let home = base.join("home");
         for who in ["ann", "bob"] {
             std::fs::create_dir_all(home.join(who)).unwrap();
@@ -365,7 +370,7 @@ mod tests {
     #[test]
     fn nobody_hides_others_behind_folders_of_their_own() {
         let d = tempfile::tempdir().unwrap();
-        let home = d.path().canonicalize().unwrap().join("home");
+        let home = real(d.path()).join("home");
         for i in 0..MOST_BELOW + 20 {
             std::fs::create_dir_all(home.join(format!("ann/lib/python3{i}/site"))).unwrap();
         }

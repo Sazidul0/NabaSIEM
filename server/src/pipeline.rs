@@ -67,8 +67,13 @@ pub struct Stats {
 
 /// When a part of the server last came round, in milliseconds since the program started.
 /// A clock that is set must not make a part look dead.
-#[derive(Default)]
 pub struct Pulse(AtomicI64);
+/// A part that is new did not hang since the program started.
+impl Default for Pulse {
+    fn default() -> Self {
+        Self(uptime_ms().into())
+    }
+}
 impl Pulse {
     pub fn beat(&self) {
         self.0.store(uptime_ms(), Ordering::Relaxed);
@@ -561,7 +566,10 @@ mod tests {
 
     #[test]
     fn a_part_that_hangs_is_noticed() {
+        let start = uptime_ms();
+        std::thread::sleep(Duration::from_millis(20));
         let s = Stats::default();
+        assert!(s.stuck_at(start + HANGS_MS + 10).is_empty(), "its time begins when it does");
         s.pipeline.beat();
         let now = uptime_ms();
         assert!(s.stuck_at(now).is_empty());

@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn an_update_of_the_agent_does_not_look_like_an_attack() {
         // Saved by a version that described start-up files in other words.
-        let mut old: Picture = serde_json::from_value(serde_json::json!({"parts": {"autoruns": {"/etc/init.d/crond": "content 1"}, "admins": {"ann (sudo)": ""}}, "sent": {}})).unwrap();
+        let mut old: Picture = serde_json::from_value(serde_json::json!({"parts": {"autoruns": {"/etc/init.d/crond": "content 1"}, "admins": {"ann (sudo)": ""}}, "sent": {}, "forms": {"admins": form("admins")}})).unwrap();
         let now = |cron: &str| BTreeMap::from([("autoruns".to_string(), part(&[("/etc/init.d/crond", cron), ("/etc/crontabs/root", "x")])), ("admins".to_string(), part(&[("ann (sudo)", ""), ("bob (sudo)", "")]))]);
         let kinds = |l: Vec<String>| l.iter().map(|l| text(&serde_json::from_str::<Value>(l).unwrap()["nabasiem_event"])).collect::<Vec<_>>();
         assert_eq!(kinds(compare(&mut old, now("command=crond"), 1000, false)), ["admin_added", "inventory", "inventory"]);

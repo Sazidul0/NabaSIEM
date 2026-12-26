@@ -8,6 +8,7 @@ pub mod backup;
 pub mod brief;
 pub mod checks;
 pub mod charts;
+#[cfg_attr(not(unix), path = "cluster/none.rs")]
 pub mod cluster;
 pub mod config;
 pub mod correlate;

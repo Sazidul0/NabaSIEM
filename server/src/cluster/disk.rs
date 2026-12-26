@@ -197,7 +197,7 @@ impl Files {
         }
         if let Some(at) = bad {
             if at < told {
-                eprintln!("The log is damaged in part {} at byte {}, although it was already safe up to part {} byte {}. The others have it, and it is fetched again", at.segment, at.offset, told.segment, told.offset);
+                eprintln!("The log is damaged in part {} at byte {}, although it was already safe up to part {} byte {}", at.segment, at.offset, told.segment, told.offset);
                 lost = Some(Mark { term: parts.last().map_or(0, |p| p.term), pos: told });
             }
             if repair {

@@ -117,6 +117,7 @@ impl Node {
         let (parts, lost) = files.scan(true, label.damaged, |p| p.members == [me])?;
         let mut state = state;
         if let Some(l) = lost {
+            eprintln!("The end of the log is missing here. The others have it, and it is fetched again");
             state.kept.floor = state.kept.floor.max(Some(l));
             state.save(data)?;
         }
